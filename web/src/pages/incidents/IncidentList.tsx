@@ -18,6 +18,7 @@ import { PRIVACY_CHECKS, PrivacyCheckList } from '../posts/DecisionDialog';
 import { SENSITIVE_LABELS } from '../media/PrivacyDialog';
 import { useListState } from '../../lib/listState';
 import { useIsPhone } from '../../lib/media';
+import { safeHref } from '../../lib/url';
 
 /** Einsatzliste der Website (#213): Einträge vorschlagen, bearbeiten, freigeben, veröffentlichen und zurückziehen. */
 
@@ -578,8 +579,8 @@ function IncidentState({ e }: { e: Entry }) {
           <span className="sr-only">{e.job.error}</span>
         </span>
       )}
-      {e.state === 'live' && e.job?.remote_url ? (
-        <a href={e.job.remote_url} target="_blank" rel="noreferrer" title={`Auf ${e.site_name ?? 'der Website'} ansehen`} aria-label={`Auf ${e.site_name ?? 'der Website'} ansehen (öffnet in neuem Tab)`} className="inline-flex items-center justify-center w-6 h-6 max-md:w-tap max-md:h-tap rounded-chip !text-fg-muted hover:!text-fg hover:bg-raised">
+      {e.state === 'live' && safeHref(e.job?.remote_url) ? (
+        <a href={safeHref(e.job?.remote_url)} target="_blank" rel="noreferrer" title={`Auf ${e.site_name ?? 'der Website'} ansehen`} aria-label={`Auf ${e.site_name ?? 'der Website'} ansehen (öffnet in neuem Tab)`} className="inline-flex items-center justify-center w-6 h-6 max-md:w-tap max-md:h-tap rounded-chip !text-fg-muted hover:!text-fg hover:bg-raised">
           <Icon name="ExternalLink" size={14} />
         </a>
       ) : (

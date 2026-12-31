@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { config } from '../config.js';
 import { many, one, pool } from '../db/pool.js';
@@ -53,6 +54,9 @@ async function storeImage(id: string, url: string): Promise<{ file: string; widt
   if (!/^https:\/\//i.test(url) && !test.includes(host)) return null;
   const res = await httpRequest({ method: 'GET', url, timeoutMs: 30_000, maxResponseBytes: 25 * 1024 * 1024, maxRedirects: 3, allowPrivateHosts: test });
   if (res.status >= 400) throw new Error(`Bild nicht ladbar (HTTP ${res.status}).`);
+  // Nur übliche Rasterformate – SVG, PDF und seltene Formate gar nicht erst an den Bildleser geben (#287)
+  const type = (await fileTypeFromBuffer(res.body))?.mime ?? '';
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(type)) throw new Error('Unbekanntes Bildformat.');
   const out = await sharp(res.body, { limitInputPixels: 100_000_000 }).rotate().resize({ width: 1080, height: 1080, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true });
   fs.mkdirSync(socialImageDir(), { recursive: true });
   const file = `${id}.webp`;
