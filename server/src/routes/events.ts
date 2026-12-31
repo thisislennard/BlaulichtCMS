@@ -60,6 +60,8 @@ export async function eventRoutes(app: FastifyInstance) {
   app.get('/events', { preHandler: requireAuth() }, async (req, reply) => {
     await ensureListener();
     reply.hijack();
+    // Während des Wartens abgebrochen: „close“ kommt nicht mehr, Eintrag und Takt blieben für immer
+    if (reply.raw.destroyed) return;
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-store',
@@ -68,7 +70,8 @@ export async function eventRoutes(app: FastifyInstance) {
     });
     reply.raw.write(`retry: 3000\nevent: hello\ndata: {}\n\n`);
     clients.add(reply);
-    const beat = setInterval(() => reply.raw.write(`: ping\n\n`), 25_000);
+    // Nach end() (Datenbank weg) wartet eine abgerissene Verbindung noch auf „close“ – dann nicht mehr schreiben
+    const beat = setInterval(() => !reply.raw.writableEnded && reply.raw.write(`: ping\n\n`), 25_000);
     req.raw.on('close', () => {
       clearInterval(beat);
       clients.delete(reply);

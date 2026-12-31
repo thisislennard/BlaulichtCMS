@@ -797,6 +797,7 @@ export default function IncidentList() {
             rows={list}
             rowKey={(e) => e.id}
             rowId={(e) => `incident-${e.id}`}
+            keep={linked.id ? (e) => e.id === linked.id : undefined}
             rowClassName={(e) => (linked.id === e.id ? (phone ? '!border-primary bg-primary-soft' : 'bg-primary-soft') : !phone && 'hover:bg-raised')}
             columns={[
               {
@@ -860,9 +861,10 @@ export default function IncidentList() {
           />
         </Card>
       )}
-      <p className="m-0 text-meta text-fg-muted">
+      {/* Erst mit der Liste: sonst springt der Hinweis beim Eintreffen der Einträge nach unten */}
+      {!q.isLoading && <p className="m-0 text-meta text-fg-muted">
         Auf der Website: Shortcodes <Chip mono>[blaulichtcms_einsatzliste]</Chip> und <Chip mono>[blaulichtcms_einsatzstatistik]</Chip> bzw. die gleichnamigen Blöcke – Einstellungen in WordPress. Workflows: Aktion „Einsatz in Einsatzliste“ unter <Link to="/workflows/aktionen">Workflows → Aktionen</Link>.
-      </p>
+      </p>}
       {edit !== undefined && c && <EntryDialog entry={edit} cfg={c} onClose={(s) => (setEdit(undefined), s && refresh())} />}
       {importing && c && <ImportDialog cfg={c} onClose={(d) => (setImporting(false), d && refresh())} />}
       {config && c && <ConfigDialog cfg={c} onClose={(s) => (setConfig(false), s && refresh())} />}

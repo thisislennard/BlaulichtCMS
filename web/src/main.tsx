@@ -10,6 +10,7 @@ import './index.css';
 // Installationsangebot des Browsers früh abfangen (kommt oft vor dem ersten Rendern)
 import './lib/pwa';
 import { App } from './App';
+import { isPreloading } from './lib/preload';
 import { AuthProvider, ThemeSync } from './lib/auth';
 import { ConfirmProvider, ToastProvider } from './components/ui/overlays';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -33,6 +34,8 @@ const queryClient = new QueryClient({
 
 // Nach einem Update fehlen die Programmteile der alten Version: einmal automatisch neu laden statt Fehlermeldung.
 window.addEventListener('vite:preloadError', (e) => {
+  // Vorausgeladen: noch nichts verloren; beim echten Aufruf meldet sich der Fehler erneut (CrashView lädt dann neu)
+  if (isPreloading()) return;
   if (reloadForNewVersion()) e.preventDefault();
 });
 window.addEventListener('unhandledrejection', (e) => {

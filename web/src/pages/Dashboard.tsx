@@ -12,7 +12,7 @@ import { NewPostDialog } from './posts/Posts';
 import { columnStyle, fromEdit, isPanel, sameLayout, toEdit, type EditLayout, type Layout, type LayoutResponse } from './dashboard/model';
 import { BadgeTile, PanelTile } from './dashboard/widgets';
 import { WelcomeCard } from './dashboard/Welcome';
-import { useSetupChecklist } from './dashboard/SetupChecklist';
+import { setupTileVisible, useSetupChecklist } from './dashboard/SetupChecklist';
 
 // Bearbeitungsmodus (Drag-and-drop) erst laden, wenn „Anpassen“ gewählt wird – hält die Startseite schlank
 const loadEditor = () => import('./dashboard/Editor');
@@ -69,7 +69,7 @@ function summary(d: any, can: (perm: string) => boolean) {
 function DashboardView({ layout, available: all, d, mobile }: { layout: Layout; available: string[]; d: any; mobile: boolean }) {
   // Checkliste „startklar“: nur solange ein Punkt offen und nicht ausgeblendet ist (#255)
   const setup = useSetupChecklist(all.includes('setup') && [...layout.columns.flatMap((c) => c.widgets), ...layout.mobile].includes('setup'));
-  const available = setup.data && !setup.data.visible ? all.filter((id) => id !== 'setup') : all;
+  const available = setupTileVisible(setup.data) ? all : all.filter((id) => id !== 'setup');
   const badges = layout.badges.filter((id) => available.includes(id));
   const columns = layout.columns.map((c) => ({ weight: c.weight, widgets: c.widgets.filter((id) => available.includes(id)) })).filter((c) => c.widgets.length);
   const mobileList = layout.mobile.filter((id) => available.includes(id) && isPanel(id));

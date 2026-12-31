@@ -9,13 +9,21 @@ type LiveState = 'connecting' | 'live' | 'reconnecting' | 'off';
 const Ctx = createContext<LiveState>('off');
 
 /**
- * Leistung (#192): Änderungen höchstens einmal pro Sekunde in Neuladen umsetzen – bei vielen Uploads meldet der Server
- * mehrere Änderungen pro Sekunde, und jede Person lud sonst Dashboard und Sammlungen jedes Mal neu. Verborgene Tabs
+ * Leistung (#192): Änderungen gebündelt in Neuladen umsetzen – bei vielen Uploads meldet der Server mehrere Änderungen
+ * pro Sekunde, und jede Person lud sonst Dashboard und Sammlungen jedes Mal neu. Die erste Änderung erscheint nach
+ * einer Sekunde; reißt die Folge nicht ab, wächst der Abstand auf fünf Sekunden und fällt nach einer Pause zurück.
+ * Wiederverbinden mit wachsendem, zufällig gestreutem Abstand: Nach einem Neustart kämen sonst alle Personen in
+ * derselben Sekunde zurück und lüden alles gleichzeitig neu. Verborgene Tabs
  * schließen die Live-Verbindung nach einer Minute: Ohne HTTP/2 erlaubt der Browser nur 6 Verbindungen je Server, und
  * jeder offene Tab hielte eine davon dauerhaft – ab dem sechsten Tab hinge die Oberfläche. Beim Zurückkehren wird neu
  * verbunden und alles neu geladen.
  */
 const INVALIDATE_DELAY_MS = 1000;
+const INVALIDATE_MAX_MS = 5000;
+/** So lange ohne Änderung, dann gilt wieder der kurze Abstand */
+const INVALIDATE_QUIET_MS = 10_000;
+const RETRY_MIN_MS = 3000;
+const RETRY_MAX_MS = 30_000;
 const HIDDEN_CLOSE_MS = 60_000;
 
 const MAP: Record<string, string[][]> = {
@@ -58,8 +66,18 @@ export function LiveProvider({ children, enabled }: { children: ReactNode; enabl
     let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     const pendingKeys = new Set<string>();
+    let flushDelay = INVALIDATE_DELAY_MS;
+    let lastFlush = 0;
+    let failures = 0;
+    const scheduleFlush = () => {
+      if (flushTimer) return;
+      if (Date.now() - lastFlush > INVALIDATE_QUIET_MS) flushDelay = INVALIDATE_DELAY_MS;
+      flushTimer = setTimeout(flush, flushDelay * (0.9 + Math.random() * 0.2));
+    };
     const flush = () => {
       flushTimer = null;
+      lastFlush = Date.now();
+      flushDelay = Math.min(flushDelay * 2, INVALIDATE_MAX_MS);
       for (const k of pendingKeys) qc.invalidateQueries({ queryKey: JSON.parse(k) });
       pendingKeys.clear();
     };
@@ -72,12 +90,13 @@ export function LiveProvider({ children, enabled }: { children: ReactNode; enabl
         // Nach einer Unterbrechung den bestätigten Stand vollständig neu laden
         if (wasDown) qc.invalidateQueries();
         wasDown = false;
+        failures = 0;
       });
       es.addEventListener('change', (e) => {
         try {
           const { tables } = JSON.parse((e as MessageEvent).data) as { tables: string[] };
           for (const t of tables) for (const k of MAP[t] ?? []) pendingKeys.add(JSON.stringify(k));
-          if (pendingKeys.size && !flushTimer) flushTimer = setTimeout(flush, INVALIDATE_DELAY_MS);
+          if (pendingKeys.size) scheduleFlush();
         } catch {
           /* ungültiges Ereignis */
         }
@@ -87,7 +106,8 @@ export function LiveProvider({ children, enabled }: { children: ReactNode; enabl
         wasDown = true;
         setState('reconnecting');
         es?.close();
-        retry = setTimeout(open, 3000);
+        // 1,5–3 s, dann bis 15–30 s
+        retry = setTimeout(open, Math.min(RETRY_MIN_MS * 2 ** failures++, RETRY_MAX_MS) * (0.5 + Math.random() / 2));
       };
     };
     // Netzwechsel (z. B. WLAN → Mobilfunk) sofort erkennen statt auf den Abbruch der alten Verbindung zu warten

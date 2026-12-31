@@ -28,6 +28,12 @@ export const pool = new pg.Pool({
 pool.on('error', (err) => {
   console.error('[db] Verbindungsfehler im Pool:', err.message);
 });
+// `pool.on('error')` gilt nur für unbenutzte Verbindungen. Reißt eine gerade ausgeliehene ab (Transaktion, während die
+// Datenbank neu startet), beendete das unbehandelte Ereignis den ganzen Prozess. So scheitert nur die betroffene Anfrage;
+// der Pool verwirft die Verbindung beim Zurückgeben selbst.
+pool.on('connect', (client) => {
+  client.on('error', () => {});
+});
 
 export type Queryable = pg.Pool | pg.PoolClient;
 

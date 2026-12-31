@@ -130,7 +130,7 @@ const SEARCHED: Record<string, TableCoverage> = {
   responsibilities: { hit: 'responsibility', search: ['name', 'area', 'recipients'] },
   fe2_events: { hit: 'fe2_event', search: ['title', 'fields'], other: { payload_hash: 'Prüfsumme der Meldung' } },
   posts: { hit: 'post', search: [], other: { title: 'Titel der aktuellen Fassung (in post_revisions durchsucht)' } },
-  post_revisions: { hit: 'post', search: ['title', 'body', 'excerpt', 'variants', 'change_note', 'media_alt'] },
+  post_revisions: { hit: 'post', search: ['title', 'body', 'excerpt', 'variants', 'change_note', 'media_alt'], other: { search_text: 'aus Titel, Text und Kurzfassung abgeleiteter Suchtext (von der Datenbank gepflegt); mit der Fassung gelöscht' } },
   approvals: { hit: 'post', search: ['note'] },
   audit_events: { hit: 'audit', search: ['actor_name', 'object_label', 'details', 'ip'] },
   notifications: { hit: 'notification', search: ['title', 'body'], other: { resolved_note: 'Erledigt-Vermerk einer Freigabe-Anfrage (#253, z. B. „freigegeben von <Kontoname>“): Name eines Benutzerkontos wie im Audit, keine Daten Dritter; entfällt mit der Benachrichtigung nach 60 Tagen' } },

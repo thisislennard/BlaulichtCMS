@@ -44,6 +44,7 @@ startet PostgreSQL) ist für den Container gedacht, funktioniert aber auch lokal
 | Sichtung (Layout) | `node test/e2e/review-layout.mjs` | „Überspringen / Zurückstellen / Auswählen“ ohne Scrollen sichtbar bei 1366 × 768, 1440 × 900 und 390 × 844 für Quer-, Hochformat und Video; Tastatur und Wischen (nach dem Fokus-Test auf derselben Instanz; `REVIEW_SHOTS=<Ordner>` für Bildschirmfotos) |
 | Listen und Handy | `node test/e2e/mobile-ux.mjs` | Filter und Suche in der Adresse, Zurück stellt sie wieder her (Beiträge, Presse), Einsatzliste ≤ 52 px je Zeile; bei 390 × 844 alle Bedienelemente ≥ 40 × 40 px (Dashboard, Beiträge, Sammlung, Presse, Kalender, Einsatzliste, Warnentwurf), Karten statt Tabellen, untere Leiste mit höchstens zwei Tipps (nach dem Fokus-Test auf derselben Instanz; `MOBILE_SHOTS=<Ordner>` für Bildschirmfotos) |
 | Rollen-Kurztest | `node test/e2e/roles-smoke.mjs` | Eingeschränkte eigene Rolle im Browser: nur erlaubte Navigation und Schaltflächen, „Kein Zugriff“, keine abgelehnten Anfragen (nach dem Fokus-Test auf derselben Instanz) |
+| Leistung | `node test/perf/api-bench.mjs`, `page-bench.mjs`, `restart-check.mjs` | Antwortzeiten, Ladezeiten im gedrosselten Browser und Verhalten bei Ausfällen mit fiktiven Massendaten; von Hand, nicht in der CI ([test/perf/README.md](../test/perf/README.md)) |
 | Abnahme M1 | `node test/e2e/m1-flow.mjs` | 34 Schritte über Container, Browser (Desktop + Handy) und WordPress inkl. Sicherung/Wiederherstellung |
 
 > [!WARNING]

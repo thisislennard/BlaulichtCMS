@@ -332,6 +332,43 @@ melden** – Vorgehen in [SECURITY.md](../SECURITY.md).
 - Beitragsliste und Dashboard brauchen je eine Datenbankabfrage. PostgreSQL ist für SSD eingestellt.
 - Lasttest (Produktions-Build, 50 gleichzeitige Verbindungen): Dashboard rund 1 000 Anfragen/s bei p99 52 ms, Startseite rund 3 750 Anfragen/s, ohne Fehler ([docs/betrieb.md](betrieb.md)).
 
+### Leistungsprüfung (31.12.2026)
+
+Messung mit `test/perf/` (5 000 Beiträge mit 15 000 Fassungen, 60 000 Medien, 1 500 Banner, rund 1 100 Einsätze im laufenden
+Jahr), Produktions-Build, PostgreSQL 16, Linux-Container. Mediane, vorher und nachher auf derselben Maschine.
+
+| API | vorher | nachher | Ursache und Änderung |
+|---|---|---|---|
+| Suche in Beiträgen | 2 541 ms | 82 ms | Suchtext wurde je Anfrage für jeden Beitrag vereinheitlicht; jetzt gespeicherte Spalte `search_text` (Migration 240) |
+| Bannerliste | 931 ms | 10 ms | fehlender Index für den letzten Auftrag je Banner |
+| Dashboard | 374 ms | 68 ms | „bereit zur Veröffentlichung“ prüft nur Beiträge mit Freigabe, Zähler über passende Indizes |
+| Offene Freigaben | 54 ms | 18 ms | erst auswählen und begrenzen, dann Einzelheiten laden |
+| Benachrichtigungen | 12 ms | 2 ms | Sortierung aus dem Index |
+| Gemischte Last, 25 Personen | 40 Anfragen/s, p95 2 574 ms | 98 Anfragen/s, p95 800 ms | |
+
+| Seite (10 Mbit/s, 60 ms, Prozessor ÷ 4) | erster Besuch | Klick in der Navigation |
+|---|---|---|
+| Einsatzliste | 3 830 → 1 321 ms | 3 152 → 494 ms |
+| Banner | 2 126 → 1 020 ms | 1 460 → 306 ms |
+| Freigaben | 1 745 → 960 ms | 1 142 → 479 ms |
+| Kalender | 1 741 → 1 051 ms | 1 166 → 357 ms |
+| Beiträge | 1 454 → 945 ms | 794 → 267 ms |
+| Dashboard | 1 428 → 1 079 ms | – |
+
+- **Lange Listen** (`ResponsiveTable`, Banner) zeigen zuerst 60 Zeilen und laden beim Scrollen nach (`useGrowingList`).
+  Zähler, Suche, Filter und Auswahl arbeiten mit der ganzen Liste, der Druck enthält alle Zeilen. Die Suche des Browsers
+  (Strg F) findet nur geladene Zeilen.
+- **Datumsformate** werden wiederverwendet; ihr Anlegen je Zelle kostete im Kalender fast eine Sekunde.
+- **Programmteile** der aufgerufenen Seite laden sofort statt erst nach der Sitzungsprüfung, die eines Verweises schon beim
+  Zeigen, Fokussieren oder Berühren (`web/src/lib/preload.ts`).
+- **Stabilität:** Riss die Verbindung während einer offenen Transaktion ab (Neustart der Datenbank, Zeitgrenze von 60 s),
+  beendete das den ganzen API-Prozess. Jetzt scheitert nur die betroffene Anfrage (`server/test/db-pool.test.ts`).
+  Live-Verbindungen melden sich nach einem Ausfall zeitlich gestreut mit wachsendem Abstand zurück; bei anhaltenden
+  Änderungen lädt die Oberfläche höchstens alle 5 s neu. Neustart der Datenbank unter Last: Nach 6 s Ausfall antwortete die
+  API sofort wieder, alle Live-Verbindungen kamen zurück.
+
+**Noch am langsamsten:** Mediensuche nach Dateinamen (98 ms) und Aufbewahrungsübersicht (90 ms).
+
 ### Leistungsprüfung (#192, 16.11.2026)
 
 Messung mit realistischem Datenbestand (6 000 Beiträge mit 18 000 Fassungen, 300 Sammlungen mit 36 000 Medien,
@@ -490,3 +527,4 @@ unter Windows: [docs/entwicklung.md](entwicklung.md). Beiträge sind willkommen:
 | `release-notes/`, `VERSION`, `MIN_IMAGE_VERSION` | Versionshinweise je Release, aktuelle Version, Mindestversion des Images für Updates aus der App |
 | `.github/workflows/` | CI (Tests, Build, Docker-Probelauf), Sicherheitsprüfung (Abhängigkeiten, Image, Secrets), Release (bauen, signieren, veröffentlichen) |
 | `test/e2e/`, `test/wordpress/` | Abnahmetests über Container, Browser und ein Test-WordPress |
+| `test/perf/` | Leistungs- und Stabilitätstests mit fiktiven Massendaten |
