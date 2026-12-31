@@ -135,34 +135,17 @@ export interface HttpResponse {
   json(): unknown;
 }
 
-const BLOCKED_RANGES = new Set([
-  'unspecified',
-  'broadcast',
-  'multicast',
-  'linkLocal',
-  'loopback',
-  'private',
-  'reserved',
-  'carrierGradeNat',
-  'uniqueLocal',
-  'ipv4Mapped',
-  'rfc6145',
-  'rfc6052',
-  '6to4',
-  'teredo',
-  'benchmarking',
-  'amt',
-  'as112',
-  'deprecated',
-  'orchid2',
-  'droneRemoteIdProtocolEntityTags',
-]);
+const GLOBAL_IPV6 = ipaddr.parseCIDR('2000::/3') as [ipaddr.IPv6, number];
 
+/**
+ * Interne oder besondere Adresse? Umgekehrt geprüft (#282): Öffentlich ist nur, was als gewöhnliche Adresse vergeben
+ * wird (IPv6: 2000::/3 ohne Sonderbereiche). Neue oder seltene Sonderbereiche sind damit ohne Liste gesperrt.
+ */
 export function isPrivateAddress(ip: string): boolean {
   let addr = ipaddr.parse(ip);
   if (addr.kind() === 'ipv6' && (addr as ipaddr.IPv6).isIPv4MappedAddress()) addr = (addr as ipaddr.IPv6).toIPv4Address();
-  const range = addr.range();
-  return BLOCKED_RANGES.has(range);
+  if (addr.range() !== 'unicast') return true;
+  return addr.kind() === 'ipv6' && !(addr as ipaddr.IPv6).match(GLOBAL_IPV6);
 }
 
 export function hostMatches(host: string, patterns: string[]): boolean {
@@ -383,13 +366,15 @@ export async function httpRequest(req: HttpRequest): Promise<HttpResponse> {
       // Kein Wechsel von HTTPS auf unverschlüsseltes HTTP (#108): sonst könnte eine Weiterleitung Antworten
       // (z. B. Warnmeldungen) über einen ungeschützten Weg holen lassen
       if (url.protocol === 'https:' && next.protocol !== 'https:') throw new StepError('config', 'Weiterleitung von HTTPS auf eine unverschlüsselte Adresse wurde abgewiesen.');
-      // Zugangsdaten nie an fremde Hosts mitschicken
-      if (next.host !== url.host && req.headers) {
-        req = { ...req, headers: Object.fromEntries(Object.entries(req.headers).filter(([k]) => !/^(authorization|cookie|x-api-key)$/i.test(k))) };
-      }
       if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
         method = 'GET';
         body = undefined;
+      }
+      // Inhalte (Beiträge, Zugangsdaten in Formularen) nie an einen anderen Host weiterreichen (307/308, #282)
+      if (next.host !== url.host && body != null) throw new StepError('config', 'Weiterleitung auf einen anderen Host wurde abgewiesen, weil die Anfrage Inhalte enthält. Bitte die endgültige Adresse eintragen.');
+      // Zugangsdaten nie an fremde Hosts mitschicken
+      if (next.host !== url.host && req.headers) {
+        req = { ...req, headers: Object.fromEntries(Object.entries(req.headers).filter(([k]) => !/^(authorization|cookie|x-api-key)$/i.test(k))) };
       }
       url = next;
       continue;
