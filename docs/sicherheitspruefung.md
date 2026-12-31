@@ -97,7 +97,7 @@ nutzen sie. Ein `style`-Attribut kann keine Selektoren enthalten – die bekannt
 und `blob:` geladen werden. Nonces oder Hashes für jedes Attribut wären bei React nicht praktikabel. Browser ohne
 `style-src-attr` (sehr alte Versionen) fallen auf `style-src 'self'` zurück und zeigen dann nur die Inline-Werte nicht.
 
-### Nachprüfung Dezember 2026 (nach 0.10.0)
+### Nachprüfung Dezember 2026 (umgesetzt in 0.11.0)
 
 Code-Review von Server, Oberfläche, Bridge, Skripten und Abhängigkeiten. Die Funde stehen in #280 bis #287, belegt durch
 `server/test/haertung.test.ts` und Ergänzungen in `server/test/integration.test.ts`:
