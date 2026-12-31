@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate, RouterProvider, useLocation, useRouteError, type RouteObject } from 'react-router';
+import { lazy, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { createBrowserRouter, matchRoutes, Navigate, RouterProvider, useLocation, useRouteError, type RouteObject } from 'react-router';
 import { AppShell, RequirePerm, usePageMeta } from './components/layout/AppShell';
 import { APPROVAL_PAGE_PERMS } from './pages/approvals/model';
 import { LinkButton, SkeletonRows } from './components/ui/core';
@@ -7,6 +7,7 @@ import { useAuth } from './lib/auth';
 import { InvitePage, LoginPage, MfaSetupPage, MfaVerifyPage, SetupPage } from './pages/auth/AuthPages';
 import { UploadPage } from './pages/public/UploadPage';
 import { LiveProvider } from './lib/live';
+import { installPagePreload } from './lib/preload';
 import { CrashView, FeedbackPage, FeedbackView, feedbackFor } from './components/feedback/Feedback';
 import { LEGACY_PATHS } from './config/navigation';
 
@@ -29,58 +30,66 @@ function PressSettingsRedirect() {
   return <Navigate replace to={`${can('press.mailbox') ? '/presse-postfach' : '/presse/textbausteine'}${loc.search}${loc.hash}`} />;
 }
 
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Activities = lazy(() => import('./pages/Activities'));
-const Notifications = lazy(() => import('./pages/Notifications'));
-const Profile = lazy(() => import('./pages/Profile'));
-const Posts = lazy(() => import('./pages/posts/Posts'));
-const Approvals = lazy(() => import('./pages/approvals/Approvals'));
-const PostEditor = lazy(() => import('./pages/posts/PostEditor'));
-const ReviewView = lazy(() => import('./pages/posts/ReviewView'));
-const Templates = lazy(() => import('./pages/posts/Templates'));
-const Insights = lazy(() => import('./pages/posts/Insights'));
-const PageStats = lazy(() => import('./pages/posts/PageStats'));
-const SocialFeed = lazy(() => import('./pages/posts/SocialFeed'));
-const Banners = lazy(() => import('./pages/banners/Banners'));
-const IncidentList = lazy(() => import('./pages/incidents/IncidentList'));
-const Sources = lazy(() => import('./pages/sources/Sources'));
-const Collections = lazy(() => import('./pages/media/Collections'));
-const CollectionDetail = lazy(() => import('./pages/media/CollectionDetail'));
-const MediaSearch = lazy(() => import('./pages/media/MediaSearch'));
-const Trash = lazy(() => import('./pages/media/Trash'));
-const MediaAdmin = lazy(() => import('./pages/media/MediaAdmin'));
-const DesignEditor = lazy(() => import('./pages/media/DesignEditor'));
-const DesignTemplates = lazy(() => import('./pages/designs/DesignTemplates'));
-const DesignTemplateDetail = lazy(() => import('./pages/designs/DesignTemplateDetail'));
-const ImageTemplateEditor = lazy(() => import('./pages/designs/ImageTemplateEditor'));
-const Sites = lazy(() => import('./pages/channels/Sites'));
-const Users = lazy(() => import('./pages/admin/Users'));
-const SystemStatus = lazy(() => import('./pages/admin/SystemStatus'));
-const Logs = lazy(() => import('./pages/admin/Logs'));
-const Settings = lazy(() => import('./pages/admin/Settings'));
-const PrivacyRequests = lazy(() => import('./pages/admin/PrivacyRequests'));
-const Warnings = lazy(() => import('./pages/warnings/Warnings'));
-const WarningCase = lazy(() => import('./pages/warnings/WarningCase'));
-const WarningConfig = lazy(() => import('./pages/warnings/WarningConfig'));
-const Connections = lazy(() => import('./pages/connections/Connections'));
-const ConnectionDetail = lazy(() => import('./pages/connections/ConnectionDetail'));
-const OfficialWarnings = lazy(() => import('./pages/connections/Connections').then((m) => ({ default: m.OfficialWarnings })));
-const Automations = lazy(() => import('./pages/automations/Automations'));
-const AutomationEditor = lazy(() => import('./pages/automations/Editor'));
-const AutomationInputs = lazy(() => import('./pages/automations/Inputs'));
-const AutomationOutputs = lazy(() => import('./pages/automations/Outputs'));
-const PressRequests = lazy(() => import('./pages/press/PressRequests'));
-const PressRequestPage = lazy(() => import('./pages/press/PressRequest'));
-const CalendarPage = lazy(() => import('./pages/calendar/Calendar'));
-const PressMailboxPage = lazy(() => import('./pages/press/PressSettings').then((m) => ({ default: m.PressMailboxPage })));
-const PressSnippetsPage = lazy(() => import('./pages/press/PressSettings').then((m) => ({ default: m.PressSnippetsPage })));
-const PressDistribution = lazy(() => import('./pages/press/Distribution'));
-const PressReleases = lazy(() => import('./pages/press/Releases'));
-const PressUnsubscribe = lazy(() => import('./pages/public/PressUnsubscribe'));
-const Help = lazy(() => import('./pages/help/Help'));
-const PrintSheet = lazy(() => import('./pages/print/PrintSheet'));
-const InstallApp = lazy(() => import('./pages/InstallApp'));
-const LegalPage = lazy(() => import('./pages/public/LegalPage'));
+/** Seite als eigener Programmteil; `preloadPage` kann ihn schon vor dem Anzeigen holen. */
+const loaders = new Map<unknown, () => Promise<unknown>>();
+function page<C extends ComponentType<any>>(load: () => Promise<{ default: C }>) {
+  const Comp = lazy(load);
+  loaders.set(Comp, load);
+  return Comp;
+}
+
+const Dashboard = page(() => import('./pages/Dashboard'));
+const Activities = page(() => import('./pages/Activities'));
+const Notifications = page(() => import('./pages/Notifications'));
+const Profile = page(() => import('./pages/Profile'));
+const Posts = page(() => import('./pages/posts/Posts'));
+const Approvals = page(() => import('./pages/approvals/Approvals'));
+const PostEditor = page(() => import('./pages/posts/PostEditor'));
+const ReviewView = page(() => import('./pages/posts/ReviewView'));
+const Templates = page(() => import('./pages/posts/Templates'));
+const Insights = page(() => import('./pages/posts/Insights'));
+const PageStats = page(() => import('./pages/posts/PageStats'));
+const SocialFeed = page(() => import('./pages/posts/SocialFeed'));
+const Banners = page(() => import('./pages/banners/Banners'));
+const IncidentList = page(() => import('./pages/incidents/IncidentList'));
+const Sources = page(() => import('./pages/sources/Sources'));
+const Collections = page(() => import('./pages/media/Collections'));
+const CollectionDetail = page(() => import('./pages/media/CollectionDetail'));
+const MediaSearch = page(() => import('./pages/media/MediaSearch'));
+const Trash = page(() => import('./pages/media/Trash'));
+const MediaAdmin = page(() => import('./pages/media/MediaAdmin'));
+const DesignEditor = page(() => import('./pages/media/DesignEditor'));
+const DesignTemplates = page(() => import('./pages/designs/DesignTemplates'));
+const DesignTemplateDetail = page(() => import('./pages/designs/DesignTemplateDetail'));
+const ImageTemplateEditor = page(() => import('./pages/designs/ImageTemplateEditor'));
+const Sites = page(() => import('./pages/channels/Sites'));
+const Users = page(() => import('./pages/admin/Users'));
+const SystemStatus = page(() => import('./pages/admin/SystemStatus'));
+const Logs = page(() => import('./pages/admin/Logs'));
+const Settings = page(() => import('./pages/admin/Settings'));
+const PrivacyRequests = page(() => import('./pages/admin/PrivacyRequests'));
+const Warnings = page(() => import('./pages/warnings/Warnings'));
+const WarningCase = page(() => import('./pages/warnings/WarningCase'));
+const WarningConfig = page(() => import('./pages/warnings/WarningConfig'));
+const Connections = page(() => import('./pages/connections/Connections'));
+const ConnectionDetail = page(() => import('./pages/connections/ConnectionDetail'));
+const OfficialWarnings = page(() => import('./pages/connections/Connections').then((m) => ({ default: m.OfficialWarnings })));
+const Automations = page(() => import('./pages/automations/Automations'));
+const AutomationEditor = page(() => import('./pages/automations/Editor'));
+const AutomationInputs = page(() => import('./pages/automations/Inputs'));
+const AutomationOutputs = page(() => import('./pages/automations/Outputs'));
+const PressRequests = page(() => import('./pages/press/PressRequests'));
+const PressRequestPage = page(() => import('./pages/press/PressRequest'));
+const CalendarPage = page(() => import('./pages/calendar/Calendar'));
+const PressMailboxPage = page(() => import('./pages/press/PressSettings').then((m) => ({ default: m.PressMailboxPage })));
+const PressSnippetsPage = page(() => import('./pages/press/PressSettings').then((m) => ({ default: m.PressSnippetsPage })));
+const PressDistribution = page(() => import('./pages/press/Distribution'));
+const PressReleases = page(() => import('./pages/press/Releases'));
+const PressUnsubscribe = page(() => import('./pages/public/PressUnsubscribe'));
+const Help = page(() => import('./pages/help/Help'));
+const PrintSheet = page(() => import('./pages/print/PrintSheet'));
+const InstallApp = page(() => import('./pages/InstallApp'));
+const LegalPage = page(() => import('./pages/public/LegalPage'));
 
 function Loading() {
   return <SkeletonRows rows={6} className="pt-2" />;
@@ -240,6 +249,21 @@ const router = createBrowserRouter(withErrors([
     ],
   },
 ]));
+
+/** Programmteile zu einer Adresse: aus der Routentabelle, damit es keine zweite Liste gibt. */
+function pageLoaders(pathname: string): (() => Promise<unknown>)[] {
+  const found: (() => Promise<unknown>)[] = [];
+  const walk = (node: unknown) => {
+    const el = node as ReactElement<{ children?: unknown }> | undefined;
+    if (!el || typeof el !== 'object' || !('type' in el)) return;
+    const load = loaders.get(el.type);
+    if (load) found.push(load);
+    else walk(el.props.children);
+  };
+  for (const m of matchRoutes(router.routes as RouteObject[], pathname) ?? []) walk(m.route.element);
+  return found;
+}
+installPagePreload(pageLoaders);
 
 export function App() {
   return <RouterProvider router={router} />;

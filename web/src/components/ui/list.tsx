@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { plural } from '../../lib/format';
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { useLocation } from 'react-router';
+import { fmtNumber, plural } from '../../lib/format';
 import { useIsPhone } from '../../lib/media';
 import { Button, cx, FieldWrap, Input, SegmentedControl, Select, Table, Td, Th } from './core';
 import { Icon } from './Icon';
@@ -224,9 +226,136 @@ export interface Column<T> {
   cardLabel?: string;
 }
 
+/* ------------------------------------------- Lange Listen stufenweise ------------------------------------------- */
+
+/** Zeilen beim Öffnen und je Nachladen; kürzere Listen (bis FIRST_ROWS + STEP_ROWS) erscheinen immer ganz. */
+const FIRST_ROWS = 60;
+const STEP_ROWS = 100;
+/** Erreichte Länge je Verlaufseintrag und Liste: „Zurück“ findet die Liste so lang vor, wie sie verlassen wurde. */
+const reached = new Map<string, number>();
+
+/**
+ * Lange Listen stufenweise anzeigen: Hunderte Zeilen auf einmal blockieren den Browser sekundenlang (die Einsatzliste
+ * eines Jahres hat leicht über tausend). Zuerst erscheinen FIRST_ROWS Zeilen, weitere von selbst beim Scrollen oder
+ * über den Knopf `more` am Ende; beim Drucken alle. Zähler, Suche, Filter und Auswahl arbeiten immer mit der ganzen
+ * Liste. `keep`: diese Zeile (Verweis auf einen Eintrag) ist immer dabei.
+ */
+export function useGrowingList<T>(rows: T[], name: string, keep?: (row: T) => boolean): { shown: T[]; more: ReactNode } {
+  const slot = `${useLocation().key}|${name}`;
+  const [limit, setLimit] = useState(() => reached.get(slot) ?? FIRST_ROWS);
+  useEffect(() => {
+    if (limit === FIRST_ROWS) return;
+    if (reached.size > 200) reached.clear();
+    reached.set(slot, limit);
+  }, [slot, limit]);
+  const kept = keep ? rows.findIndex(keep) + 1 : 0;
+  const end = Math.max(limit, kept);
+  const truncated = rows.length > end + (end === FIRST_ROWS ? STEP_ROWS : 0);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!truncated || !el || typeof IntersectionObserver === 'undefined') return;
+    // Nach jedem Schritt neu beobachten: Ist das Ende dann noch in Sichtweite, folgt sofort der nächste
+    const io = new IntersectionObserver((x) => x.some((e) => e.isIntersecting) && setLimit(end + STEP_ROWS), { rootMargin: '1200px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [truncated, end]);
+  useEffect(() => {
+    if (!truncated) return;
+    const all = () => flushSync(() => setLimit(rows.length));
+    window.addEventListener('beforeprint', all);
+    return () => window.removeEventListener('beforeprint', all);
+  }, [truncated, rows.length]);
+  return {
+    shown: truncated ? rows.slice(0, end) : rows,
+    more: truncated ? (
+      <div ref={ref} className="flex justify-center p-3">
+        <Button size="sm" onClick={() => setLimit(end + STEP_ROWS)}>
+          Weitere anzeigen ({fmtNumber(rows.length - end)})
+        </Button>
+      </div>
+    ) : null,
+  };
+}
+
+interface RowProps<T> {
+  row: T;
+  columns: Column<T>[];
+  rowId?: (row: T) => string | undefined;
+  rowClassName?: (row: T) => string | false | undefined;
+  onRowClick?: (row: T) => void;
+  dense?: boolean;
+}
+
+// Zeilen sind gemerkt (memo): Beim Nachladen weiterer Zeilen bleiben Spalten und Daten dieselben Objekte, die schon
+// gezeigten Zeilen werden also nicht neu berechnet. Zeichnet die Seite selbst neu, bekommen alle neue Spalten.
+function CardRow<T>({ row: r, columns, rowId, rowClassName }: RowProps<T>) {
+  const by = (role: Column<T>['card']) => columns.filter((c) => (c.card ?? 'field') === role);
+  return (
+    <li id={rowId?.(r)} className={cx('bc-list-card bg-card border border-line rounded-card p-3.5 flex flex-col gap-2 min-w-0', rowClassName?.(r))}>
+      <div className="flex items-start justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+          {by('title').map((c) => (
+            <div key={c.key} className="bc-card-title font-medium min-w-0 break-words">
+              {c.cell(r)}
+            </div>
+          ))}
+          {by('meta').map((c) => (
+            <div key={c.key} className="text-meta text-fg-muted min-w-0 break-words">
+              {c.cell(r)}
+            </div>
+          ))}
+        </div>
+        {by('status').map((c) => (
+          <div key={c.key} className="shrink-0">
+            {c.cell(r)}
+          </div>
+        ))}
+      </div>
+      {by('field').length > 0 && (
+        <dl className="m-0 grid grid-cols-[minmax(84px,auto)_1fr] gap-x-3 gap-y-1 text-sm">
+          {by('field').map((c) => (
+            <div key={c.key} className="contents">
+              <dt className="text-fg-muted">{c.cardLabel ?? c.header}</dt>
+              <dd className="m-0 min-w-0 break-words">{c.cell(r)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {by('footer').length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {by('footer').map((c) => (
+            <div key={c.key} className="flex flex-wrap items-center gap-2">
+              {c.cell(r)}
+            </div>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+const MemoCardRow = memo(CardRow) as typeof CardRow;
+
+const hide = <T,>(c: Column<T>) => (c.from === 'lg' ? 'hidden lg:table-cell' : c.from === 'xl' ? 'hidden xl:table-cell' : undefined);
+
+function TableRow<T>({ row: r, columns, rowId, rowClassName, onRowClick, dense }: RowProps<T>) {
+  return (
+    <tr id={rowId?.(r)} className={cx(onRowClick && 'cursor-pointer hover:bg-raised', rowClassName?.(r))} onClick={onRowClick ? (e) => !(e.target as HTMLElement).closest('a, button, input, select, label') && onRowClick(r) : undefined}>
+      {columns
+        .filter((c) => c.table !== false)
+        .map((c) => (
+          <Td key={c.key} align={c.align} className={cx(hide(c), dense && '!py-2', c.className)}>
+            {c.cell(r)}
+          </Td>
+        ))}
+    </tr>
+  );
+}
+const MemoTableRow = memo(TableRow) as typeof TableRow;
+
 /**
  * Tabelle ab 768 px, darunter Karten (#264) – alle Kernangaben ohne waagerechtes Scrollen. Die Spalten beschreiben
- * beides: `cell` liefert den Inhalt, `card` die Rolle in der Karte.
+ * beides: `cell` liefert den Inhalt, `card` die Rolle in der Karte. Lange Listen erscheinen stufenweise (useGrowingList).
  */
 export function ResponsiveTable<T>({
   rows,
@@ -238,6 +367,7 @@ export function ResponsiveTable<T>({
   label,
   className,
   dense,
+  keep,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -252,81 +382,43 @@ export function ResponsiveTable<T>({
   className?: string;
   /** engere Zeilen (lange Listen wie die Einsatzliste: eine Zeile ≤ 52 px) */
   dense?: boolean;
+  /** Zeile, die auch in langen Listen sofort da sein muss (Ziel eines Verweises, `useLinkedItem`) */
+  keep?: (row: T) => boolean;
 }) {
   const phone = useIsPhone();
+  const { shown, more } = useGrowingList(rows, label, keep);
   if (phone) {
-    const by = (role: Column<T>['card']) => columns.filter((c) => (c.card ?? 'field') === role);
     return (
-      <ul aria-label={label} className={cx('m-0 p-0 list-none flex flex-col gap-2', className)}>
-        {rows.map((r) => (
-          <li key={rowKey(r)} id={rowId?.(r)} className={cx('bc-list-card bg-card border border-line rounded-card p-3.5 flex flex-col gap-2 min-w-0', rowClassName?.(r))}>
-            <div className="flex items-start justify-between gap-3 min-w-0">
-              <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                {by('title').map((c) => (
-                  <div key={c.key} className="bc-card-title font-medium min-w-0 break-words">
-                    {c.cell(r)}
-                  </div>
-                ))}
-                {by('meta').map((c) => (
-                  <div key={c.key} className="text-meta text-fg-muted min-w-0 break-words">
-                    {c.cell(r)}
-                  </div>
-                ))}
-              </div>
-              {by('status').map((c) => (
-                <div key={c.key} className="shrink-0">
-                  {c.cell(r)}
-                </div>
-              ))}
-            </div>
-            {by('field').length > 0 && (
-              <dl className="m-0 grid grid-cols-[minmax(84px,auto)_1fr] gap-x-3 gap-y-1 text-sm">
-                {by('field').map((c) => (
-                  <div key={c.key} className="contents">
-                    <dt className="text-fg-muted">{c.cardLabel ?? c.header}</dt>
-                    <dd className="m-0 min-w-0 break-words">{c.cell(r)}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {by('footer').length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {by('footer').map((c) => (
-                  <div key={c.key} className="flex flex-wrap items-center gap-2">
-                    {c.cell(r)}
-                  </div>
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <>
+        <ul aria-label={label} className={cx('m-0 p-0 list-none flex flex-col gap-2', className)}>
+          {shown.map((r) => (
+            <MemoCardRow key={rowKey(r)} row={r} columns={columns} rowId={rowId} rowClassName={rowClassName} />
+          ))}
+        </ul>
+        {more}
+      </>
     );
   }
-  const hide = (c: Column<T>) => (c.from === 'lg' ? 'hidden lg:table-cell' : c.from === 'xl' ? 'hidden xl:table-cell' : undefined);
   const cols = columns.filter((c) => c.table !== false);
   return (
-    <Table className={className}>
-      <thead>
-        <tr>
-          {cols.map((c) => (
-            <Th key={c.key} align={c.align} className={cx(hide(c), c.className)}>
-              {c.header}
-            </Th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={rowKey(r)} id={rowId?.(r)} className={cx(onRowClick && 'cursor-pointer hover:bg-raised', rowClassName?.(r))} onClick={onRowClick ? (e) => !(e.target as HTMLElement).closest('a, button, input, select, label') && onRowClick(r) : undefined}>
+    <>
+      <Table className={className}>
+        <thead>
+          <tr>
             {cols.map((c) => (
-              <Td key={c.key} align={c.align} className={cx(hide(c), dense && '!py-2', c.className)}>
-                {c.cell(r)}
-              </Td>
+              <Th key={c.key} align={c.align} className={cx(hide(c), c.className)}>
+                {c.header}
+              </Th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </Table>
+        </thead>
+        <tbody>
+          {shown.map((r) => (
+            <MemoTableRow key={rowKey(r)} row={r} columns={columns} rowId={rowId} rowClassName={rowClassName} onRowClick={onRowClick} dense={dense} />
+          ))}
+        </tbody>
+      </Table>
+      {more}
+    </>
   );
 }

@@ -11,7 +11,7 @@ import { getSettings } from '../lib/settings.js';
 import { createCollection, createUploadLink, freshLinkUrl, uploadLinkUrl } from './media.js';
 import { approvalStillValid, assertMediaPresent, assertPrivacyChecked, missingMediaCount, privacyAudit, privacyFindings } from '../lib/approval.js';
 import { ALT_MAX, altCheck, cleanMediaAlt } from '../lib/accessibility.js';
-import { foldSql, searchTerms } from './search.js';
+import { searchTerms } from './search.js';
 import { postChecklist } from '../lib/post-checklist.js';
 import { decidedBy, refreshApprovalNotice } from '../approvals/notices.js';
 
@@ -182,6 +182,16 @@ export const POST_STATE_SQL = `
     LEFT JOIN LATERAL (SELECT status, action FROM publications WHERE post_id = p.id ORDER BY created_at DESC LIMIT 1) lp ON true`;
 
 /**
+ * Vorauswahl für den Zustand „approved“ (freigegeben, noch nicht veröffentlicht), an POST_STATE_SQL anzuhängen: schließt
+ * Fassungen aus, für die es nur nicht abgebrochene Aufträge gibt – die können diesen Zustand nie haben. Das sind mit der
+ * Zeit fast alle Beiträge; ohne die Vorauswahl schlüge die Abfrage für jeden davon Freigabe und Aufträge einzeln nach.
+ * Entscheidend bleibt der Zustand aus POST_STATE_SQL.
+ */
+export const MAYBE_APPROVED_SQL = `NOT (
+  r.id IN (SELECT revision_id FROM publications WHERE action = 'publish' AND status <> 'canceled')
+  AND r.id NOT IN (SELECT revision_id FROM publications WHERE action = 'publish' AND status = 'canceled'))`;
+
+/**
  * Vier-Augen-Prinzip (#169, wie bei Warnentwürfen #153): Wer bis zu dieser Fassung Inhalte geschrieben (Text,
  * Texte je Netzwerk, Medien, Titelbild) oder die Fassung eingereicht hat, darf sie nicht freigeben. Nur Termin, Website
  * oder soziale Netzwerke zu ändern zählt nicht als Schreiben. Gemeinsam genutzt von der Entscheidung und der
@@ -257,8 +267,8 @@ export async function postRoutes(app: FastifyInstance) {
       .parse(req.query);
     const params: unknown[] = [q.archived];
     const terms = q.q ? searchTerms(q.q) : [];
-    const hay = foldSql(`r.title || ' ' || coalesce(r.body, '') || ' ' || coalesce(r.excerpt, '')`);
-    const conds = terms.map((t) => (params.push(`%${t}%`), `${hay} LIKE $${params.length}`));
+    // search_text: von der Datenbank gepflegte, vereinheitlichte Spalte (Migration 240) statt Berechnung je Anfrage
+    const conds = terms.map((t) => (params.push(`%${t}%`), `r.search_text LIKE $${params.length}`));
     // Ziele der Liste (#260): Website und soziale Netzwerke der aktuellen Fassung samt Stand, geplanter Zeitpunkt
     const rows = await many<any>(
       `SELECT x.*, r.publish_at, p.updated_by,

@@ -159,6 +159,21 @@ describe('Suche: Inhalte aller Bereiche mit Leserecht (Server)', () => {
     await pool.end();
   });
 
+  it('Suchtext der Fassungen (Migration 240) passt zu foldSql – sonst fände die Beitragsliste anderes als Strg K', async () => {
+    const post = await admin.post('/posts', { title: 'ÜBUNG à la Café: Großübung am Fluß', kind: 'news' });
+    expect(post.status).toBe(200);
+    const r = await one<{ n: number; wrong: number }>(
+      `SELECT count(*)::int AS n, count(*) FILTER (WHERE search_text IS DISTINCT FROM ${foldSql(`title || ' ' || body || ' ' || excerpt`)})::int AS wrong FROM post_revisions`,
+    );
+    expect(r!.n).toBeGreaterThan(1);
+    expect(r!.wrong).toBe(0);
+    for (const q of ['Uebung', 'grossuebung', 'CAFE', 'Fluss']) {
+      const list = await admin.get(`/posts?q=${encodeURIComponent(q)}`);
+      expect(JSON.stringify(list.json), q).toContain('Großübung');
+    }
+    await admin.raw('DELETE', `/posts/${post.json.id}`);
+  });
+
   it('die SQL-Vereinheitlichung entspricht foldText', async () => {
     for (const s of ['Übungsdienst', 'Gartenhütte', 'Straße', 'Stichwörter', 'Café ÄÖÜ äöü ß']) {
       const r = await one<{ f: string }>(`SELECT ${foldSql('$1::text')} AS f`, [s]);
