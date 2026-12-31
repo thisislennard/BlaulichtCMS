@@ -5,6 +5,7 @@ import { httpRequest } from '../lib/http.js';
 import { log } from '../lib/log.js';
 import { notify } from '../lib/notify.js';
 import { stripControlChars } from '../lib/text.js';
+import { stripTags } from '../lib/markup.js';
 import { bannerHash, enqueueBannerJob } from '../routes/banners.js';
 import { allowedPrivateHosts, type Connection, type TestStep } from './common.js';
 import { emitOfficialWarning } from '../automations/events.js';
@@ -100,8 +101,8 @@ export function normalizeCap(alert: any): CapWarning | null {
     urgency: str(info.urgency),
     event: str(info.event),
     headline: str(info.headline).slice(0, 300),
-    description: str(info.description).replace(/<[^>]+>/g, ' ').slice(0, 4000),
-    instruction: str(info.instruction).replace(/<[^>]+>/g, ' ').slice(0, 4000),
+    description: stripTags(str(info.description), ' ').slice(0, 4000),
+    instruction: stripTags(str(info.instruction), ' ').slice(0, 4000),
     areas: areas.map((a: any) => str(a.areaDesc)).filter(Boolean).slice(0, 50),
     geocodes: areas.flatMap((a: any) => arr(a.geocode).map((g: any) => str(g.value))).filter(Boolean).slice(0, 200),
     effective: str(info.effective) || str(info.onset) || null,

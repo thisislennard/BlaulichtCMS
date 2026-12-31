@@ -10,6 +10,7 @@ import { httpRequest } from '../lib/http.js';
 import { getSettings } from '../lib/settings.js';
 import { log } from '../lib/log.js';
 import { stripControlChars } from '../lib/text.js';
+import { stripTags } from '../lib/markup.js';
 import { revisionHash } from './posts.js';
 import { emitRssItem } from '../automations/events.js';
 import { noUrlCredentials, URL_CREDENTIALS_MSG } from '../lib/urls.js';
@@ -41,7 +42,7 @@ const text = (v: any): string => {
   if (typeof v === 'object' && '#text' in v) return stripControlChars(String(v['#text']));
   return '';
 };
-const stripHtml = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const stripHtml = (s: string) => stripTags(s, ' ').replace(/\s+/g, ' ').trim();
 const date = (s: string) => {
   const d = s ? new Date(s) : null;
   return d && !Number.isNaN(d.getTime()) ? d : null;
@@ -195,7 +196,7 @@ export async function rssRoutes(app: FastifyInstance) {
     many<any>(`SELECT f.*, (SELECT count(*)::int FROM rss_items i WHERE i.feed_id = f.id) AS item_count FROM rss_feeds f ORDER BY f.title`),
   );
 
-  app.post('/rss/feeds', { preHandler: requireAuth('source.manage') }, async (req) => {
+  app.post('/rss/feeds', { preHandler: requireAuth('source.manage'), config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const b = z.object({ url: z.url().max(1000).refine(noUrlCredentials, URL_CREDENTIALS_MSG), title: z.string().trim().max(200).optional(), intervalMin: z.number().int().min(5).max(1440).default(30) }).parse(req.body);
     if (await one('SELECT 1 FROM rss_feeds WHERE url = $1', [b.url])) throw new AppError(409, 'feed_exists', 'Diese Quelle ist bereits eingetragen.');
     const r = await probeFeed(b.url);
@@ -211,7 +212,7 @@ export async function rssRoutes(app: FastifyInstance) {
   });
 
   /** Name, Adresse und Abrufintervall ändern. Eine neue Adresse gilt erst nach erfolgreichem Probeabruf. */
-  app.put('/rss/feeds/:id', { preHandler: requireAuth('source.manage') }, async (req) => {
+  app.put('/rss/feeds/:id', { preHandler: requireAuth('source.manage'), config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
     const b = z.object({ url: z.url().max(1000).refine(noUrlCredentials, URL_CREDENTIALS_MSG), title: z.string().trim().min(1).max(200), intervalMin: z.number().int().min(5).max(1440) }).parse(req.body);
     const f = await one<any>('SELECT * FROM rss_feeds WHERE id = $1', [id]);
@@ -234,7 +235,7 @@ export async function rssRoutes(app: FastifyInstance) {
     return { feed: row, added };
   });
 
-  app.post('/rss/feeds/:id/refresh', { preHandler: requireAuth('source.manage') }, async (req) => {
+  app.post('/rss/feeds/:id/refresh', { preHandler: requireAuth('source.manage'), config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
     const f = await one<any>('SELECT * FROM rss_feeds WHERE id = $1', [id]);
     if (!f) throw notFound();

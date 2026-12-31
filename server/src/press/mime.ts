@@ -10,6 +10,8 @@
  * mit dem angegebenen Zeichensatz.
  */
 
+import { removeBetween, removeElements, scanMarkup } from '../lib/markup.js';
+
 export interface MailAddress {
   name: string;
   address: string;
@@ -42,6 +44,8 @@ export interface ParsedMail {
 
 const MAX_DEPTH = 12;
 const MAX_PARTS = 200;
+/** Fortsetzungen eines Parameters (RFC 2231, `filename*0`, `filename*1` …) */
+const MAX_PARAM_PARTS = 100;
 
 /* ------------------------------------------------------------------ Zeichensätze */
 
@@ -89,18 +93,22 @@ function decodeRawHeader(s: string): string {
 
 /* ------------------------------------------------------------------ Transfer-Kodierungen */
 
+const HEX_PAIR = /^[0-9A-Fa-f]{2}$/;
+
 export function decodeQuotedPrintable(s: string, header = false): Buffer {
-  let t = header ? s.replace(/_/g, ' ') : s.replace(/[ \t]+(\r?\n)/g, '$1').replace(/=\r?\n/g, '');
-  const out: number[] = [];
+  // Leerraum vor einem Zeilenumbruch entfällt; jede Folge wird genau einmal gelesen (#280)
+  const t = header ? s.replace(/_/g, ' ') : s.replace(/[ \t]+(\r?\n)?/g, (m, nl?: string) => nl ?? m).replace(/=\r?\n/g, '');
+  const out = Buffer.allocUnsafe(t.length);
+  let n = 0;
   for (let i = 0; i < t.length; i++) {
     const c = t.charCodeAt(i);
-    if (c === 0x3d && /^[0-9A-Fa-f]{2}$/.test(t.slice(i + 1, i + 3))) {
-      out.push(parseInt(t.slice(i + 1, i + 3), 16));
+    const hex = c === 0x3d ? t.slice(i + 1, i + 3) : '';
+    if (hex && HEX_PAIR.test(hex)) {
+      out[n++] = parseInt(hex, 16);
       i += 2;
-    } else out.push(c & 0xff);
+    } else out[n++] = c & 0xff;
   }
-  t = '';
-  return Buffer.from(out);
+  return out.subarray(0, n);
 }
 
 export function decodeTransfer(body: string, encoding: string): Buffer {
@@ -187,8 +195,9 @@ export function parseParams(value: string): { value: string; params: Record<stri
   }
   parts.push(cur);
   const main = parts.shift()!.trim().toLowerCase();
-  const raw: Record<string, { v: string; ext: boolean }[]> = {};
-  const simple: Record<string, string> = {};
+  // Namen stammen aus der Mail: Map statt Objekt, damit `__proto__` ein gewöhnlicher Name bleibt (#280)
+  const raw = new Map<string, { v: string; ext: boolean }[]>();
+  const simple = new Map<string, string>();
   for (const p of parts) {
     const i = p.indexOf('=');
     if (i <= 0) continue;
@@ -198,12 +207,14 @@ export function parseParams(value: string): { value: string; params: Record<stri
     const m = /^([^*]+)\*(\d+)?(\*)?$/.exec(key);
     if (m) {
       const idx = m[2] !== undefined ? Number(m[2]) : 0;
-      (raw[m[1]] ??= [])[idx] = { v, ext: !!m[3] || (m[2] === undefined && key.endsWith('*')) };
-    } else simple[key] = v;
+      if (idx >= MAX_PARAM_PARTS) continue;
+      if (!raw.has(m[1])) raw.set(m[1], []);
+      raw.get(m[1])![idx] = { v, ext: !!m[3] || (m[2] === undefined && key.endsWith('*')) };
+    } else simple.set(key, v);
   }
-  const params: Record<string, string> = {};
-  for (const [k, v] of Object.entries(simple)) params[k] = decodeWords(v);
-  for (const [k, list] of Object.entries(raw)) {
+  const params: Record<string, string> = Object.create(null);
+  for (const [k, v] of simple) params[k] = decodeWords(v);
+  for (const [k, list] of raw) {
     let charset = 'utf-8';
     const bytes: Buffer[] = [];
     list.forEach((seg, i) => {
@@ -223,6 +234,31 @@ export function parseParams(value: string): { value: string; params: Record<stri
     params[k] = decodeCharset(Buffer.concat(bytes), charset);
   }
   return { value: main, params };
+}
+
+/** Erstes `<a@b>` eines Eintrags samt Text davor. */
+function angleAddress(item: string): { before: string; address: string } | null {
+  for (let pos = 0; ; ) {
+    const gt = item.indexOf('>', pos);
+    if (gt < 0) return null;
+    const lt = item.lastIndexOf('<', gt);
+    if (lt >= pos) {
+      const address = item.slice(lt + 1, gt).trim();
+      const at = address.indexOf('@', 1);
+      if (at > 0 && at < address.length - 1 && !/\s/.test(address)) return { before: item.slice(0, lt), address };
+    }
+    pos = gt + 1;
+  }
+}
+
+/** Erste Adresse ohne spitze Klammern. */
+function bareAddress(item: string): string | null {
+  for (const word of item.split(/[\s<>()"]+/)) {
+    if (!word.includes('@')) continue;
+    const m = /^.+@[^,;]+/.exec(word);
+    if (m) return m[0];
+  }
+  return null;
 }
 
 /** Ein RFC-2047-Wort an dieser Stelle (wird beim Aufteilen als Ganzes übernommen). */
@@ -271,13 +307,15 @@ export function parseAddressList(raw: string | null): MailAddress[] {
   for (let item of items) {
     item = item.replace(/^[^:<"]*:\s*/, (g) => (g.includes('@') ? g : '')).trim(); // Gruppenname „Team: …“
     if (!item) continue;
-    const m = /^(.*?)<\s*([^<>\s]+@[^<>\s]+)\s*>/.exec(item);
+    const m = angleAddress(item);
     if (m) {
-      out.push({ name: name(m[1]), address: cleanLine(decodeRawHeader(m[2])).toLowerCase() });
+      out.push({ name: name(m.before), address: cleanLine(decodeRawHeader(m.address)).toLowerCase() });
       continue;
     }
-    const comment = /\(([^)]*)\)/.exec(item)?.[1] ?? '';
-    const addr = /([^\s<>()"]+@[^\s<>()",;]+)/.exec(item)?.[1];
+    const open = item.indexOf('(');
+    const close = open < 0 ? -1 : item.indexOf(')', open);
+    const comment = close < 0 ? '' : item.slice(open + 1, close);
+    const addr = bareAddress(item);
     if (addr) out.push({ name: name(comment), address: cleanLine(decodeRawHeader(addr)).toLowerCase() });
   }
   return out;
@@ -365,7 +403,7 @@ export function parseMail(raw: Buffer): ParsedMail {
   const acc: Collected = { text: [], html: [], attachments: [], count: 0 };
   walk(top, 0, acc);
   const dateRaw = first(h, 'date');
-  const date = dateRaw ? new Date(dateRaw.replace(/\s*\([^)]*\)\s*$/, '')) : null;
+  const date = dateRaw ? new Date(dateRaw.slice(0, 200).replace(/\s*\([^)]*\)\s*$/, '')) : null;
   const html = acc.html.length ? acc.html.join('\n<hr>\n') : null;
   const text = acc.text.length ? acc.text.join('\n\n') : html ? cleanText(htmlToText(html)) : '';
   return {
@@ -388,7 +426,7 @@ export function parseMail(raw: Buffer): ParsedMail {
 
 /* ------------------------------------------------------------------ HTML */
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', euro: '€', ndash: '–', mdash: '—', hellip: '…', bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', sbquo: '‚', laquo: '«', raquo: '»', copy: '©', reg: '®', shy: '' };
+const ENTITIES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', euro: '€', ndash: '–', mdash: '—', hellip: '…', bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', sbquo: '‚', laquo: '«', raquo: '»', copy: '©', reg: '®', shy: '' }));
 
 export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
@@ -396,69 +434,96 @@ export function decodeEntities(s: string): string {
       const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
     }
-    return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m;
+    return ENTITIES.get(e) ?? ENTITIES.get(e.toLowerCase()) ?? m;
   });
 }
 
-/** HTML → lesbarer Text (für Anzeige, Suche und Mails ohne Textteil). */
+/** Elemente, deren Inhalt nie lesbarer Text ist. */
+const NO_TEXT_ELEMENTS = ['script', 'style', 'head', 'title', 'template'] as const;
+const BLOCK_ELEMENTS = new Set(['p', 'div', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'table', 'section', 'article']);
+
+/** HTML → lesbarer Text (für Anzeige, Suche und Mails ohne Textteil). Aufwand wächst nur mit der Länge (#280). */
 export function htmlToText(html: string): string {
-  let s = html.replace(/<!--[\s\S]*?-->/g, '');
-  s = s.replace(/<(script|style|head|title|template)\b[\s\S]*?<\/\1\s*>/gi, '');
-  s = s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|h[1-6]|li|blockquote|table|section|article)\s*>/gi, '\n').replace(/<li\b[^>]*>/gi, '• ');
-  s = s.replace(/<a\b[^>]*href\s*=\s*["']?(https?:[^"'\s>]+)["']?[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, t) => {
-    const label = t.replace(/<[^>]*>/g, '').trim();
-    return label && label !== href ? `${label} (${href})` : href;
-  });
-  s = s.replace(/<[^>]*>/g, '');
-  s = decodeEntities(s);
-  return s
+  const out: string[] = [];
+  let link: { href: string; at: number } | null = null;
+  scanMarkup(
+    removeElements(removeBetween(html, '<!--', '-->'), NO_TEXT_ELEMENTS),
+    (t) => out.push(t),
+    ({ name, closing, attrs }) => {
+      if (name === 'br') out.push('\n');
+      else if (closing && BLOCK_ELEMENTS.has(name)) out.push('\n');
+      else if (!closing && name === 'li') out.push('• ');
+      else if (!closing && name === 'a' && !link) {
+        const href = /(?:^|[\s"'])href\s*=\s*["']?(https?:[^"'\s>]+)/i.exec(attrs)?.[1];
+        if (href) link = { href, at: out.length };
+      } else if (closing && name === 'a' && link) {
+        const label = out.splice(link.at).join('').trim();
+        out.push(label && label !== link.href ? `${label} (${link.href})` : link.href);
+        link = null;
+      }
+    },
+  );
+  return decodeEntities(out.join(''))
     .replace(/\r\n?/g, '\n')
-    .replace(/[ \t ]+/g, ' ')
+    .replace(/[ \t\u00a0]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
-const DROP_ELEMENTS = /<(script|style|iframe|frame|frameset|object|embed|applet|form|input|button|select|textarea|link|meta|base|svg|math|template|noscript|video|audio|source|track|canvas|portal)\b[\s\S]*?(<\/\1\s*>|\/?>)/gi;
+const quote = (value: string) => value.replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/** Elemente, die samt Inhalt entfallen (der Inhalt ist kein Text der Mail). */
+const DROP_WITH_CONTENT = ['script', 'style', 'template', 'title'] as const;
+/** Elemente, deren Tags entfallen; ihr Inhalt bleibt (z. B. eine ganze Mail in einem Formular). */
+const DROP_TAGS = new Set(['script', 'style', 'template', 'title', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'form', 'input', 'button', 'select', 'textarea', 'link', 'meta', 'base', 'svg', 'math', 'noscript', 'video', 'audio', 'source', 'track', 'canvas', 'portal']);
 
 /**
  * HTML einer Mail entschärfen (zusätzlich zur Anzeige in einem abgeschotteten iframe ohne Skripte): gefährliche
  * Elemente, Ereignis-Attribute, Stilangaben mit Adressen, javascript:-/data:-Links und Bilder aus dem Internet (Zählpixel)
  * entfallen. Links bleiben, öffnen aber in neuem Fenster ohne Referrer.
+ *
+ * Die Ausgabe wird Tag für Tag neu geschrieben, jedes andere „<“ steht darin als `&lt;` – aus Resten entfernter Tags
+ * kann so kein neues entstehen. Der Aufwand wächst nur mit der Länge (#280).
  */
 export function sanitizeHtml(html: string): { html: string; blockedImages: number } {
   let blocked = 0;
-  let s = html.replace(/<!--[\s\S]*?-->/g, '');
-  // erst Inhalt gefährlicher Elemente samt Text entfernen, dann einzelne öffnende Tags
-  for (let i = 0; i < 3; i++) s = s.replace(DROP_ELEMENTS, '');
-  s = s.replace(/<\/?(script|style|iframe|object|embed|form|link|meta|base|svg|math)\b[^>]*>/gi, '');
-  s = s.replace(/<([a-z][a-z0-9]*)\b([^>]*)>/gi, (_m, tag: string, attrs: string) => {
-    const keep: string[] = [];
-    for (const a of attrs.matchAll(/([a-z_:][-a-z0-9_:.]*)\s*(?:=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/gi)) {
-      const name = a[1].toLowerCase();
-      let value = (a[2] ?? '').replace(/^["']|["']$/g, '');
-      const plain = decodeEntities(value).replace(/[\u0000- ]/g, '').toLowerCase();
-      if (name.startsWith('on') || name === 'target' || name === 'rel' || name === 'srcset' || name === 'formaction' || name === 'xmlns' || name.includes(':')) continue;
-      if (['href', 'src', 'background', 'action', 'poster', 'lowsrc', 'dynsrc'].includes(name)) {
-        if (name === 'href' && /^(https?:|mailto:|tel:|#)/.test(plain)) {
-          keep.push(`href="${value.replace(/"/g, '&quot;')}"`);
+  const out: string[] = [];
+  scanMarkup(
+    removeElements(removeBetween(html, '<!--', '-->'), DROP_WITH_CONTENT),
+    (t) => out.push(t.replace(/</g, '&lt;')),
+    ({ name: tag, closing, attrs }) => {
+      if (!tag || DROP_TAGS.has(tag)) return;
+      if (closing) {
+        out.push(`</${tag}>`);
+        return;
+      }
+      const keep: string[] = [];
+      for (const a of attrs.matchAll(/([a-z_:][-a-z0-9_:.]*)\s*(?:=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/gi)) {
+        const name = a[1].toLowerCase();
+        let value = (a[2] ?? '').replace(/^["']|["']$/g, '');
+        const plain = decodeEntities(value).replace(/[\u0000- ]/g, '').toLowerCase();
+        if (name.startsWith('on') || name === 'target' || name === 'rel' || name === 'srcset' || name === 'formaction' || name === 'xmlns' || name.includes(':')) continue;
+        if (['href', 'src', 'background', 'action', 'poster', 'lowsrc', 'dynsrc'].includes(name)) {
+          if (name === 'href' && /^(https?:|mailto:|tel:|#)/.test(plain)) {
+            keep.push(`href="${quote(value)}"`);
+            continue;
+          }
+          if (name === 'src' && tag === 'img' && /^data:image\/(png|jpe?g|gif|webp);/.test(plain)) {
+            keep.push(`src="${quote(value)}"`);
+            continue;
+          }
+          if (name === 'src' && tag === 'img') blocked++;
           continue;
         }
-        if (name === 'src' && tag.toLowerCase() === 'img' && /^data:image\/(png|jpe?g|gif|webp);/.test(plain)) {
-          keep.push(`src="${value.replace(/"/g, '&quot;')}"`);
-          continue;
+        if (name === 'style') {
+          if (/url\s*\(|expression|@import|behavior|-moz-binding|javascript/i.test(plain)) continue;
         }
-        if (name === 'src' && tag.toLowerCase() === 'img') blocked++;
-        continue;
+        keep.push(a[2] === undefined ? name : `${name}="${quote(value)}"`);
       }
-      if (name === 'style') {
-        if (/url\s*\(|expression|@import|behavior|-moz-binding|javascript/i.test(plain)) continue;
-        value = value.replace(/"/g, '&quot;');
-      }
-      keep.push(a[2] === undefined ? name : `${name}="${value.replace(/"/g, '&quot;')}"`);
-    }
-    if (tag.toLowerCase() === 'a') keep.push('target="_blank"', 'rel="noopener noreferrer nofollow"');
-    return `<${tag}${keep.length ? ' ' + keep.join(' ') : ''}>`;
-  });
-  return { html: s, blockedImages: blocked };
+      if (tag === 'a') keep.push('target="_blank"', 'rel="noopener noreferrer nofollow"');
+      out.push(`<${tag}${keep.length ? ' ' + keep.join(' ') : ''}>`);
+    },
+  );
+  return { html: out.join(''), blockedImages: blocked };
 }
