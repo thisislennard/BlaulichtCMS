@@ -17,6 +17,7 @@ import { enqueuePendingLocationStrips, processMedia, removeDerivedFiles, stripSt
 import { logPublicEvent } from './lib/public-security.js';
 import { ensureMediaDirs, mediaPaths } from './media/storage.js';
 import { cleanupUploadSessions } from './routes/uploads.js';
+import { cleanupTileCache } from './lib/map-tiles.js';
 import { buildExport, cleanupExports } from './media/exports.js';
 import { renderPublic } from './media/privacy.js';
 import { runFaceDetection, stopFaceRunner } from './media/faces.js';
@@ -212,6 +213,8 @@ async function cleanup() {
   await q(`UPDATE backups SET status = 'failed', finished_at = now(), error = 'Abgebrochen (Prozess beendet)' WHERE status = 'running' AND started_at < now() - interval '1 hour'`);
   // Reste abgebrochener Probe-Wiederherstellungen – auch wenn Proben nach Zeitplan ausgeschaltet sind (#246)
   await import('./ops/drill.js').then((m) => m.cleanupProbeDatabases()).catch((e) => log('warn', 'cleanup', `Probedatenbanken: ${(e as Error).message}`));
+  await import('./ops/backup.js').then((m) => m.cleanupBackupTemp()).catch((e) => log('warn', 'cleanup', `Sicherungsordner: ${(e as Error).message}`));
+  await cleanupTileCache().catch((e) => log('warn', 'cleanup', `Kartenkacheln: ${(e as Error).message}`));
   await cleanupUploadSessions().catch((e) => log('warn', 'cleanup', e.message));
   await cleanupExports().catch((e) => log('warn', 'cleanup', e.message));
   await cleanupMediaTokens().catch((e) => log('warn', 'cleanup', e.message));
