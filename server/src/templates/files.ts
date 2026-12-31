@@ -123,8 +123,11 @@ export class SvgRejected extends Error {}
 export function sanitizeSvg(input: string): string {
   const text = input.replace(/^﻿/, '');
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new SvgRejected('SVG-Dateien mit DOCTYPE oder Entitäten sind nicht erlaubt.');
-  const pis = text.match(/<\?[\s\S]*?\?>/g) ?? [];
-  if (pis.some((p) => !/^<\?xml\s/i.test(p)) || pis.length > 1) throw new SvgRejected('SVG-Dateien mit Verarbeitungsanweisungen (z. B. Stylesheets) sind nicht erlaubt.');
+  // Erlaubt ist nur eine einzelne XML-Deklaration; bei der zweiten Anweisung steht das Ergebnis fest
+  const first = text.indexOf('<?');
+  const firstEnd = first < 0 ? -1 : text.indexOf('?>', first + 2);
+  const second = firstEnd < 0 ? -1 : text.indexOf('<?', firstEnd + 2);
+  if (firstEnd >= 0 && (!/^<\?xml\s/i.test(text.slice(first, first + 6)) || (second >= 0 && text.includes('?>', second + 2)))) throw new SvgRejected('SVG-Dateien mit Verarbeitungsanweisungen (z. B. Stylesheets) sind nicht erlaubt.');
   const opts = { preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: '@_', allowBooleanAttributes: true, processEntities: false, cdataPropName: '#cdata', commentPropName: '#comment', ignoreDeclaration: true, ignorePiTags: true, parseTagValue: false, trimValues: false, maxNestedTags: 200 } as const;
   const valid = XMLValidator.validate(text, { allowBooleanAttributes: true });
   if (valid !== true) throw new SvgRejected(`Die SVG-Datei ist kein gültiges XML (Zeile ${valid.err.line}: ${valid.err.msg.slice(0, 120)}).`);

@@ -1,6 +1,6 @@
 import { many, pool, type Queryable } from '../db/pool.js';
 import { getSettings } from '../lib/settings.js';
-import { POST_STATE_SQL, postAuthoredSql, reviewLink } from '../routes/posts.js';
+import { MAYBE_APPROVED_SQL, POST_STATE_SQL, postAuthoredSql, reviewLink } from '../routes/posts.js';
 import { bannerLink } from '../routes/banners.js';
 import { warningAuthoredSql, warningState } from '../routes/warnings.js';
 import { entryState, incidentLink } from '../incidents/list.js';
@@ -92,13 +92,18 @@ export async function pendingOf(kind: ApprovalKind, viewer: Viewer | null = null
   switch (kind) {
     case 'post': {
       // wie postState(): eingereicht, nicht archiviert, keine (nicht widerrufene) Entscheidung seit dem Einreichen
+      // Erst die wenigen offenen Fassungen bestimmen, dann sortieren und ergänzen: Mit LIMIT im selben Schritt liefe
+      // PostgreSQL alle je eingereichten Fassungen der Reihe nach ab, weil es deutlich mehr Treffer erwartet.
       const rows = await many<any>(
-        `SELECT p.id, p.kind, r.title, r.number, r.submitted_at, su.name AS by_name, s.name AS site_name,
-                ($1::boolean AND (r.submitted_by = $2::uuid OR ${postAuthoredSql('p.id', 'r.number', '$2::uuid')})) AS own
-           FROM posts p JOIN post_revisions r ON r.post_id = p.id AND r.number = p.current_revision
+        `WITH open AS MATERIALIZED (
+           SELECT p.id, p.kind, r.id AS rev_id
+             FROM posts p JOIN post_revisions r ON r.post_id = p.id AND r.number = p.current_revision
+            WHERE p.archived_at IS NULL AND r.submitted_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.revision_id = r.id AND a.revoked_at IS NULL AND a.decided_at >= r.submitted_at))
+         SELECT o.id, o.kind, r.title, r.number, r.submitted_at, su.name AS by_name, s.name AS site_name,
+                ($1::boolean AND (r.submitted_by = $2::uuid OR ${postAuthoredSql('o.id', 'r.number', '$2::uuid')})) AS own
+           FROM open o JOIN post_revisions r ON r.id = o.rev_id
            LEFT JOIN users su ON su.id = r.submitted_by LEFT JOIN wp_sites s ON s.id = r.site_id
-          WHERE p.archived_at IS NULL AND r.submitted_at IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.revision_id = r.id AND a.revoked_at IS NULL AND a.decided_at >= r.submitted_at)
           ORDER BY r.submitted_at DESC LIMIT ${LIMIT}`,
         [four, uid],
         db,
@@ -248,7 +253,7 @@ export async function readyOf(kind: ReadyItem['kind'], perms: ReadonlySet<string
         `SELECT x.id, x.rev_title, x.current_revision, x.site_id, x.site_name, x.a_decided_at,
                 (SELECT cardinality(social_targets) FROM post_revisions WHERE id = x.revision_id) AS n_social,
                 (SELECT u.name FROM approvals a JOIN users u ON u.id = a.decided_by WHERE a.revision_id = x.revision_id AND a.revoked_at IS NULL ORDER BY a.decided_at DESC LIMIT 1) AS by_name
-           FROM (${POST_STATE_SQL} WHERE p.archived_at IS NULL) x
+           FROM (${POST_STATE_SQL} WHERE p.archived_at IS NULL AND ${MAYBE_APPROVED_SQL}) x
           WHERE x.state = 'approved' ORDER BY x.a_decided_at DESC LIMIT ${LIMIT}`,
         [],
         db,
@@ -273,10 +278,11 @@ export async function readyOf(kind: ReadyItem['kind'], perms: ReadonlySet<string
       const rows = await many<any>(
         `SELECT e.id, e.title, e.revision, e.approved_at, e.keyword, e.location, e.alarm_at, e.content_hash, e.approved_hash, e.submitted_at, e.withdrawn_at, u.name AS by_name,
                 j.status AS job_status, j.action AS job_action, j.revision AS job_revision
-           FROM incident_entries e LEFT JOIN users u ON u.id = e.approved_by
+           -- zuerst begrenzen, dann den letzten Auftrag nachschlagen (sonst für jeden je freigegebenen Einsatz)
+           FROM (SELECT * FROM incident_entries WHERE approved_hash = content_hash AND site_id IS NOT NULL ORDER BY approved_at DESC LIMIT ${LIMIT}) e
+           LEFT JOIN users u ON u.id = e.approved_by
            LEFT JOIN LATERAL (SELECT status, action, revision FROM incident_jobs WHERE entry_id = e.id AND status <> 'canceled' ORDER BY created_at DESC LIMIT 1) j ON true
-          WHERE e.approved_hash = e.content_hash AND e.site_id IS NOT NULL
-          ORDER BY e.approved_at DESC LIMIT ${LIMIT}`,
+          ORDER BY e.approved_at DESC`,
         [],
         db,
       );

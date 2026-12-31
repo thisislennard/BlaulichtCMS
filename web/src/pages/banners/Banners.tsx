@@ -4,7 +4,7 @@ import { get, post, put } from '../../api/client';
 import type { BannerDisplay, Site } from '../../api/types';
 import { Link } from 'react-router';
 import { Button, Card, cx, EmptyAction, EmptyLine, EmptyState, ErrorBox, FieldWrap, Input, MetaLine, Notice, PageHeader, Rev, Select, SkeletonRows, StatusBadge, Textarea } from '../../components/ui/core';
-import { FilterEmpty, ListToolbar } from '../../components/ui/list';
+import { FilterEmpty, ListToolbar, useGrowingList } from '../../components/ui/list';
 import { BANNER_TABS, inBannerTab, olderRevisionLive } from './bannerTabs';
 import { Dialog, useErrorToast, useToast, useConfirm } from '../../components/ui/overlays';
 import { FormProblems, useFormCheck } from '../../components/ui/form';
@@ -265,6 +265,7 @@ export default function Banners() {
   const terms = searchTerms(ls.values.suche);
   const found = (q.data ?? []).filter((b) => !terms.length || rank(terms, b.title, `${b.text} ${b.site_name}`) !== null);
   const rows = found.filter((b) => inBannerTab(b, tab) || b.id === linked.id);
+  const { shown, more } = useGrowingList(rows, 'Banner', (b) => b.id === linked.id);
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -307,7 +308,7 @@ export default function Banners() {
           <EmptyLine action={<EmptyAction onClick={() => ls.set({ status: 'alle' })}>Alle Banner zeigen</EmptyAction>}>Kein Banner in „{BANNER_TABS[tab].label}“.</EmptyLine>
         ))}
       <div className="flex flex-col gap-4">
-        {rows.map((b) => (
+        {shown.map((b) => (
           <Card key={b.id} id={`banner-${b.id}`} className={cx(linked.id === b.id && 'ring-2 ring-primary')}>
             <div className="flex flex-col gap-3">
               <MetaLine className="text-sm text-fg-muted" lead={<StatusBadge status={b.state} labels={LABELS} />}>
@@ -356,6 +357,7 @@ export default function Banners() {
             </div>
           </Card>
         ))}
+        {more}
       </div>
       {edit !== undefined && <BannerDialog banner={edit} sites={activeSites} onClose={() => (setEdit(undefined), refresh())} />}
     </div>

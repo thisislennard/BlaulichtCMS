@@ -174,6 +174,29 @@ export async function encryptToFile(proc: ChildProcessByStdio<null, Readable, Re
   }
 }
 
+/** Zwischendateien im Sicherungsordner: unfertige Sicherungen, Prüfung, Umschlüsselung, Probe und Rückholung. */
+const TEMP_FILE = /^(blaulichtcms-.*\.bcbk\.(part|pruefung|pruefung\.part|klartext|klartext\.part|neu)|\.probe-.*|\.ziel-lesen-.*\.tmp)$/;
+
+/**
+ * Verwaiste Zwischendateien entfernen (#283). Prüfung und Umschlüsselung löschen ihre (entschlüsselten) Dateien am Ende
+ * selbst – nicht aber, wenn der Prozess mittendrin endet. Nur Dateien, die seit `maxAgeMs` niemand geschrieben hat,
+ * damit laufende Vorgänge unberührt bleiben. Liefert die Zahl der entfernten Dateien.
+ */
+export function cleanupBackupTemp(maxAgeMs = 3 * 3600_000, dir = backupDir()): number {
+  if (!fs.existsSync(dir)) return 0;
+  let removed = 0;
+  for (const f of fs.readdirSync(dir)) {
+    if (!TEMP_FILE.test(f)) continue;
+    const file = path.join(dir, f);
+    const st = fs.statSync(file, { throwIfNoEntry: false });
+    if (!st?.isFile() || Date.now() - st.mtimeMs < maxAgeMs) continue;
+    fs.rmSync(file, { force: true });
+    removed++;
+  }
+  if (removed) log('warn', 'backup', `${removed} Zwischendatei(en) einer abgebrochenen Sicherung oder Prüfung entfernt.`);
+  return removed;
+}
+
 async function prune() {
   const keep = (await getSettings())['backup.keep'];
   const old = await many<{ id: string; file_name: string }>(`SELECT id, file_name FROM backups WHERE status = 'ok' ORDER BY started_at DESC OFFSET $1`, [keep]);

@@ -393,8 +393,9 @@ export async function connectionRoutes(app: FastifyInstance) {
     // Status erst nach erfolgreichem Vergleich verbrauchen – sonst könnte jeder mit der Verbindungs-ID eine laufende
     // Anmeldung abbrechen (#82). Abgelaufene Status werden ebenfalls entfernt.
     const valid = !!st && !!by && st.exp >= Date.now() && safeEqual(st.hash, sha256Hex(state ?? ''));
-    if (valid || (st && st.exp < Date.now())) await pool.query(`UPDATE connections SET config = config - 'oauthState' WHERE id = $1`, [c.id]);
-    if (!valid) return back('Anmeldung abgelaufen oder ungültig – bitte erneut verbinden.');
+    // Einlösen in einem Schritt: von zwei gleichzeitigen Aufrufen mit demselben Status gewinnt genau einer (#286)
+    const used = valid || (st && st.exp < Date.now()) ? await pool.query(`UPDATE connections SET config = config - 'oauthState' WHERE id = $1 AND config->'oauthState'->>'hash' = $2`, [c.id, st.hash]) : null;
+    if (!valid || !used?.rowCount) return back('Anmeldung abgelaufen oder ungültig – bitte erneut verbinden.');
     if (!q.code) return back(`Anmeldung abgebrochen${metaError ? `: ${metaError}` : ''}.`);
     const sec = await connectionSecrets(c);
     const redirect = `${await publicBase(req)}/api/v1/connections/oauth/callback`;
@@ -1010,6 +1011,8 @@ export async function connectionRoutes(app: FastifyInstance) {
     const { siteId } = z.object({ siteId: z.uuid() }).parse(req.body);
     const w = await one<any>(`SELECT * FROM official_warnings WHERE id = $1`, [id]);
     if (!w) throw notFound();
+    const site = await one<any>(`SELECT status FROM wp_sites WHERE id = $1`, [siteId]);
+    if (site?.status !== 'active') throw conflict('Die Website ist nicht verfügbar.');
     const { bannerHash } = await import('./banners.js');
     const ends = w.expires_at && new Date(w.expires_at) > new Date() ? new Date(w.expires_at) : new Date(Date.now() + 6 * 3600_000);
     const src = await one<any>(`SELECT config FROM connections WHERE id = $1`, [w.connection_id]);

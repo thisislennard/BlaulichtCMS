@@ -5,6 +5,9 @@ import sharp, { type OverlayOptions } from 'sharp';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { httpRequest } from './http.js';
+import { log } from './log.js';
+import { getSettings } from './settings.js';
+import { freeBytes } from '../media/storage.js';
 
 /**
  * Karten für den Warnentwurf (#277): Kartenkacheln von OpenStreetMap über den Server (Zwischenspeicher im Datenordner)
@@ -19,6 +22,8 @@ export const MAP_ATTRIBUTION = '© OpenStreetMap-Mitwirkende';
 const TILE = 256;
 const MAX_ZOOM = 18;
 const CACHE_DAYS = 14;
+/** Höchstgröße des Kachelspeichers; darüber entfernt die Wartung die ältesten Kacheln bis auf drei Viertel (#285). */
+const CACHE_MAX_BYTES = 512 * 1024 * 1024;
 
 const tileDir = () => path.join(config.dataDir, 'map-tiles');
 const mapDir = () => path.join(config.dataDir, 'map-cache');
@@ -55,9 +60,8 @@ export async function getTile(z: number, x: number, y: number): Promise<Buffer> 
       const own = process.env.BLAULICHTCMS_TILE_URL ? [new URL(process.env.BLAULICHTCMS_TILE_URL.replace(/\{[xyz]\}/g, '0')).hostname] : [];
       const res = await httpRequest({ method: 'GET', url, timeoutMs: 15_000, maxResponseBytes: 2 * 1024 * 1024, allowPrivateHosts: own, headers: { 'user-agent': `BlaulichtCMS/${config.version} (+https://github.com/thisislennard/BlaulichtCMS)`, accept: 'image/png,image/*' } });
       if (res.status >= 400 || !/^image\//.test(res.headers['content-type'] ?? '')) throw new Error(`Kachelserver antwortet mit HTTP ${res.status}.`);
-      await fs.promises.mkdir(path.dirname(file), { recursive: true });
-      await fs.promises.writeFile(`${file}.tmp`, res.body);
-      await fs.promises.rename(`${file}.tmp`, file);
+      // Ablegen ist nur Beschleunigung: ohne genug freien Speicher oder bei einem Schreibfehler geht es ohne weiter
+      await storeTile(file, res.body).catch((e) => log('warn', 'map', `Kachel nicht abgelegt: ${(e as Error).message}`));
       return res.body;
     } catch (e) {
       // Veraltete Kachel ist besser als keine
@@ -69,6 +73,53 @@ export async function getTile(z: number, x: number, y: number): Promise<Buffer> 
   })();
   inflight.set(key, job);
   return job;
+}
+
+/** Über eine eigene Zwischendatei schreiben – gleichzeitige Vorgänge (API und Worker) stören sich nicht. */
+async function writeAtomic(file: string, data: Buffer) {
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await fs.promises.writeFile(tmp, data);
+    await fs.promises.rename(tmp, file);
+  } catch (e) {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+async function storeTile(file: string, data: Buffer) {
+  const free = freeBytes();
+  if (free !== null && free < (await getSettings())['media.min_free_gb'] * 1024 ** 3) return;
+  await writeAtomic(file, data);
+}
+
+/** Kachelspeicher begrenzen: liegengebliebene Zwischendateien und bei Übergröße die ältesten Kacheln entfernen. */
+export async function cleanupTileCache(maxBytes = CACHE_MAX_BYTES, dir = tileDir()): Promise<number> {
+  const names = await fs.promises.readdir(dir, { recursive: true }).catch(() => [] as string[]);
+  const files: { file: string; size: number; at: number }[] = [];
+  let removed = 0;
+  for (const n of names) {
+    const file = path.join(dir, n);
+    const st = await fs.promises.stat(file).catch(() => null);
+    if (!st?.isFile()) continue;
+    if (n.endsWith('.tmp')) {
+      if (Date.now() - st.mtimeMs > 3600_000) {
+        await fs.promises.rm(file, { force: true });
+        removed++;
+      }
+    } else files.push({ file, size: st.size, at: st.mtimeMs });
+  }
+  let total = files.reduce((n, f) => n + f.size, 0);
+  if (total <= maxBytes) return removed;
+  files.sort((a, b) => a.at - b.at);
+  for (const f of files) {
+    if (total <= maxBytes * 0.75) break;
+    await fs.promises.rm(f.file, { force: true });
+    total -= f.size;
+    removed++;
+  }
+  return removed;
 }
 
 /** Web-Mercator: Breite/Länge → Pixel auf Zoomstufe z. */
@@ -138,8 +189,6 @@ export async function renderAreaMap(area: AreaGeo, width = 1200, height = 680): 
     .composite([...tiles, { input: svg, left: 0, top: 0 }])
     .jpeg({ quality: 85, mozjpeg: true })
     .toBuffer();
-  await fs.promises.mkdir(mapDir(), { recursive: true });
-  await fs.promises.writeFile(`${file}.tmp`, jpg);
-  await fs.promises.rename(`${file}.tmp`, file);
+  await writeAtomic(file, jpg);
   return jpg;
 }

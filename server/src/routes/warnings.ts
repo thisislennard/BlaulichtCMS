@@ -689,7 +689,9 @@ export async function warningRoutes(app: FastifyInstance) {
   });
   app.post('/keyword-questions/:id/retire', { preHandler: rules }, async (req) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
-    await pool.query(`UPDATE keyword_questions SET retired_at = now() WHERE id = $1`, [id]);
+    const q = await one<any>(`UPDATE keyword_questions SET retired_at = COALESCE(retired_at, now()) WHERE id = $1 RETURNING keyword_id, key`, [id]);
+    if (!q) throw notFound();
+    await audit(req.auth!.actor, 'warning.question_retired', { type: 'keyword', id: q.keyword_id, label: q.key });
     return { ok: true };
   });
 

@@ -7,31 +7,49 @@ export function getTimeZone() {
   return timeZone;
 }
 
+/**
+ * Formatierer wiederverwenden: Ihr Anlegen ist um ein Vielfaches teurer als das Formatieren selbst – in langen Listen
+ * (Kalender, Einsatzliste, Beiträge) war es der größte Teil der Rechenzeit beim Anzeigen. Es gibt nur wenige Kombinationen.
+ */
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+function dateFormat(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(opts)}`;
+  let f = dateFormats.get(key);
+  if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(locale, opts)));
+  return f;
+}
+const numberFormats = new Map<number, Intl.NumberFormat>();
+function numberFormat(digits: number): Intl.NumberFormat {
+  let f = numberFormats.get(digits);
+  if (!f) numberFormats.set(digits, (f = new Intl.NumberFormat('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: digits })));
+  return f;
+}
+
 const toDate = (v: string | number | Date | null | undefined) => (v == null ? null : v instanceof Date ? v : new Date(v));
 
 export function fmtDateTime(v: string | number | Date | null | undefined, opts: { seconds?: boolean } = {}): string {
   const d = toDate(v);
   if (!d || Number.isNaN(d.getTime())) return '–';
-  return new Intl.DateTimeFormat('de-DE', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', ...(opts.seconds ? { second: '2-digit' } : {}) }).format(d);
+  return dateFormat('de-DE', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', ...(opts.seconds ? { second: '2-digit' } : {}) }).format(d);
 }
 
 export function fmtDate(v: string | number | Date | null | undefined): string {
   const d = toDate(v);
   if (!d || Number.isNaN(d.getTime())) return '–';
-  return new Intl.DateTimeFormat('de-DE', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
+  return dateFormat('de-DE', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
 }
 
 export function fmtTime(v: string | number | Date | null | undefined, seconds = false): string {
   const d = toDate(v);
   if (!d || Number.isNaN(d.getTime())) return '–';
-  return new Intl.DateTimeFormat('de-DE', { timeZone, hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) }).format(d);
+  return dateFormat('de-DE', { timeZone, hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) }).format(d);
 }
 
 /** „Sa., 21.11., 09:00“ – kurze Zeitangabe mit Wochentag (geplante Veröffentlichung, #260). */
 export function fmtWeekdayDateTime(v: string | number | Date | null | undefined): string {
   const d = toDate(v);
   if (!d || Number.isNaN(d.getTime())) return '–';
-  return new Intl.DateTimeFormat('de-DE', { timeZone, weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
+  return dateFormat('de-DE', { timeZone, weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
 }
 
 /**
@@ -66,7 +84,7 @@ export function fmtRelative(v: string | number | Date | null | undefined): strin
 
 export function fmtNumber(n: number | null | undefined, digits = 0): string {
   if (n == null || Number.isNaN(n)) return '–';
-  return new Intl.NumberFormat('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
+  return numberFormat(digits).format(n);
 }
 
 /**
@@ -107,7 +125,7 @@ export function toLocalInput(v: string | Date | null | undefined): string {
   const d = toDate(v);
   if (!d || Number.isNaN(d.getTime())) return '';
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    dateFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(d)
       .map((x) => [x.type, x.value]),
   );
@@ -122,7 +140,7 @@ export function fromLocalInput(v: string): string | null {
   const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   const offset = (t: number) => {
     const p = Object.fromEntries(
-      new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      dateFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
         .formatToParts(new Date(t))
         .map((x) => [x.type, x.value]),
     );

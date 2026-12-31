@@ -151,7 +151,7 @@ export async function deliverRelease(id: string): Promise<void> {
 export async function postAsRelease(postId: string): Promise<{ subject: string; body: string } | null> {
   const p = await one<any>(`SELECT r.title, r.body, r.excerpt FROM posts p JOIN post_revisions r ON r.post_id = p.id AND r.number = p.current_revision WHERE p.id = $1`, [postId]);
   if (!p) return null;
-  const body = /<[a-z][\s\S]*>/i.test(p.body ?? '') ? htmlToText(p.body) : String(p.body ?? '');
+  const body = /<[a-z]/i.test(p.body ?? '') && String(p.body).includes('>') ? htmlToText(p.body) : String(p.body ?? '');
   return { subject: p.title, body: body || p.excerpt || '' };
 }
 

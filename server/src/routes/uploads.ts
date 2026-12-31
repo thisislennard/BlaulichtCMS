@@ -56,11 +56,15 @@ async function staleFinishedSession(s: any): Promise<boolean> {
   return true;
 }
 
+const foreignSession = () => new AppError(409, 'session_mismatch', 'Für diese Datei läuft bereits ein anderer Upload. Bitte die Datei neu auswählen.');
+
 async function createSession(ctx: UploadContext, body: z.infer<typeof createBody>, extra: { uploader?: Record<string, string> | null; consentAt?: Date | null } = {}) {
   // Schon vollständig hochgeladen (z. B. nach Abbruch der letzten Antwort)? → als Duplikat melden
   const existingMedia = await one<any>(`SELECT * FROM media WHERE collection_id = $1 AND client_key = $2 AND deleted_at IS NULL`, [ctx.collection.id, body.clientKey]);
   if (existingMedia) return { id: null, received: Number(existingMedia.size_bytes), size: Number(existingMedia.size_bytes), complete: true, duplicate: true };
   let existing = await one<any>(`SELECT * FROM upload_sessions WHERE collection_id = $1 AND client_key = $2`, [ctx.collection.id, body.clientKey]);
+  // Eine Sitzung gehört dem Weg, über den sie angelegt wurde: diesem Upload-Link oder der Medienverwaltung (#286)
+  if (existing && existing.upload_link_id !== ctx.linkId) throw foreignSession();
   if (existing && (await staleFinishedSession(existing))) existing = null;
   if (existing) {
     if (Number(existing.size_bytes) !== body.size) throw new AppError(409, 'session_mismatch', 'Für diese Datei läuft bereits ein Upload mit anderer Größe.');
@@ -96,7 +100,11 @@ async function createSession(ctx: UploadContext, body: z.infer<typeof createBody
       db,
     );
   });
-  if (!s) return sessionPayload(await one<any>(`SELECT * FROM upload_sessions WHERE collection_id = $1 AND client_key = $2`, [ctx.collection.id, body.clientKey]));
+  if (!s) {
+    const other = await one<any>(`SELECT * FROM upload_sessions WHERE collection_id = $1 AND client_key = $2`, [ctx.collection.id, body.clientKey]);
+    if (!other || other.upload_link_id !== ctx.linkId) throw foreignSession();
+    return sessionPayload(other);
+  }
   ensureMediaDirs();
   fs.writeFileSync(partPath(s.id), Buffer.alloc(0), { mode: 0o600 });
   return sessionPayload(s);
@@ -129,7 +137,7 @@ function appendChunk(ctx: UploadContext, sessionId: string, offset: number, req:
 }
 
 async function appendChunkLocked(ctx: UploadContext, sessionId: string, offset: number, req: FastifyRequest) {
-  const s = await one<any>(`SELECT * FROM upload_sessions WHERE id = $1 AND collection_id = $2`, [sessionId, ctx.collection.id]);
+  const s = await one<any>(`SELECT * FROM upload_sessions WHERE id = $1 AND collection_id = $2 AND upload_link_id IS NOT DISTINCT FROM $3::uuid`, [sessionId, ctx.collection.id, ctx.linkId]);
   if (!s) throw notFound('Upload-Sitzung nicht gefunden.');
   if (s.media_id) {
     const m = await one('SELECT * FROM media WHERE id = $1 AND deleted_at IS NULL', [s.media_id]);
@@ -198,8 +206,8 @@ async function appendChunkLocked(ctx: UploadContext, sessionId: string, offset: 
   return { id: s.id, received, size, complete: true, duplicate: res.duplicate, media: res.media };
 }
 
-async function status(collectionId: string, sessionId: string) {
-  const s = await one<any>(`SELECT * FROM upload_sessions WHERE id = $1 AND collection_id = $2`, [sessionId, collectionId]);
+async function status(collectionId: string, linkId: string | null, sessionId: string) {
+  const s = await one<any>(`SELECT * FROM upload_sessions WHERE id = $1 AND collection_id = $2 AND upload_link_id IS NOT DISTINCT FROM $3::uuid`, [sessionId, collectionId, linkId]);
   if (!s) throw notFound('Upload-Sitzung nicht gefunden.');
   const file = partPath(s.id);
   if (await staleFinishedSession(s)) throw new AppError(410, 'session_gone', 'Die Datei dieser Sitzung wurde inzwischen gelöscht. Bitte erneut hochladen.');
@@ -244,7 +252,7 @@ export async function uploadRoutes(app: FastifyInstance) {
   app.get('/public/upload/:token/sessions/:id', plim(600), async (req) => {
     const { token, id } = sessP.parse(req.params);
     const ctx = await publicCtx(token, req);
-    return status(ctx.collection.id, id);
+    return status(ctx.collection.id, ctx.linkId, id);
   });
   app.put('/public/upload/:token/sessions/:id', { ...plim(600), bodyLimit: MAX_CHUNK + 1024 }, async (req) => {
     const { token, id } = sessP.parse(req.params);
@@ -267,7 +275,7 @@ export async function uploadRoutes(app: FastifyInstance) {
   });
   app.get('/collections/:cid/upload-sessions/:id', { preHandler: requireAuth('media.upload') }, async (req) => {
     const { cid, id } = collSessP.parse(req.params);
-    return status(cid, id);
+    return status(cid, null, id);
   });
   app.put('/collections/:cid/upload-sessions/:id', { preHandler: requireAuth('media.upload'), bodyLimit: MAX_CHUNK + 1024, ...lim(1200) }, async (req) => {
     const { cid, id } = collSessP.parse(req.params);

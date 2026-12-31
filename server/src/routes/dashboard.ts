@@ -7,7 +7,7 @@ import { AppError, badRequest } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
 import { getSettings, setSettings } from '../lib/settings.js';
 import { activeRole, activeRoles, roleExists } from '../auth/permissions.js';
-import { POST_STATE_SQL } from './posts.js';
+import { MAYBE_APPROVED_SQL, POST_STATE_SQL } from './posts.js';
 import { availableWidgets, defaultProfile, layoutIssues, normalizeLayout, resolveLayout, type DashboardModule } from '../lib/dashboard-layout.js';
 import { insightsOverview } from './insights.js';
 import { APPROVAL_LIST_PERMISSIONS, approvalOverview } from '../approvals/pending.js';
@@ -86,7 +86,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       );
       out.pendingApprovals = submitted;
       const readyToPublish = await many<any>(
-        `SELECT x.id, x.rev_title AS title, x.current_revision AS number, x.site_id FROM (${POST_STATE_SQL} WHERE p.archived_at IS NULL) x
+        `SELECT x.id, x.rev_title AS title, x.current_revision AS number, x.site_id FROM (${POST_STATE_SQL} WHERE p.archived_at IS NULL AND ${MAYBE_APPROVED_SQL}) x
           WHERE x.state = 'approved' ORDER BY x.updated_at DESC LIMIT 20`,
       );
       out.readyToPublish = readyToPublish;
@@ -103,12 +103,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
       out.sites = await many<any>(`SELECT id, name, status, site_url, last_seen_at, plugin_version FROM wp_sites WHERE status <> 'revoked' ORDER BY name`);
     }
     if (perms.has('media.view')) {
+      // Einzelne Zähler statt eines Durchlaufs über alle Dateien: jeder liest nur seinen Index
       out.media = await one<any>(
-        `SELECT count(*) FILTER (WHERE created_at > now() - interval '24 hours')::int AS last_24h,
-                count(*) FILTER (WHERE status = 'quarantine')::int AS quarantine,
-                count(*) FILTER (WHERE status = 'ready' AND selection = 'pending')::int AS unreviewed,
-                count(*) FILTER (WHERE status = 'rejected' AND created_at > now() - interval '7 days')::int AS rejected_7d
-           FROM media WHERE deleted_at IS NULL`,
+        `SELECT (SELECT count(*)::int FROM media WHERE deleted_at IS NULL AND created_at > now() - interval '24 hours') AS last_24h,
+                (SELECT count(*)::int FROM media WHERE deleted_at IS NULL AND status = 'quarantine') AS quarantine,
+                (SELECT count(*)::int FROM media WHERE deleted_at IS NULL AND status = 'ready' AND selection = 'pending') AS unreviewed,
+                (SELECT count(*)::int FROM media WHERE deleted_at IS NULL AND status = 'rejected' AND created_at > now() - interval '7 days') AS rejected_7d`,
       );
       out.recentCollections = await many<any>(
         `SELECT c.id, c.title, max(m.created_at) AS last_upload, count(m.id)::int AS uploads

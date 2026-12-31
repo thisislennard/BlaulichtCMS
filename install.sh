@@ -101,7 +101,8 @@ yes_no() { # yes_no "Frage" J|N
 }
 envset() { # Schlüssel in .env setzen oder anhängen
   local f="$APP_DIR/.env"
-  if grep -q "^$1=" "$f" 2>/dev/null; then sed -i "s|^$1=.*|$1=$2|" "$f"; else echo "$1=$2" >> "$f"; fi
+  local v; v="$(printf '%s' "$2" | sed 's/[\\&|]/\\&/g')"   # Sonderzeichen der Ersetzung
+  if grep -q "^$1=" "$f" 2>/dev/null; then sed -i "s|^$1=.*|$1=$v|" "$f"; else printf '%s\n' "$1=$2" >> "$f"; fi
 }
 envget() { [ -f "$APP_DIR/.env" ] || return 0; sed -n "s/^$1=//p" "$APP_DIR/.env" | tail -1; }
 
@@ -251,8 +252,11 @@ if ! command -v docker >/dev/null; then
   echo "  Docker ist nicht installiert. Das offizielle Installationsskript von Docker (get.docker.com) richtet"
   echo "  Docker Engine und Compose ein."
   if yes_no "Docker jetzt installieren?" "j"; then
-    curl -fsSL https://get.docker.com -o /tmp/get-docker.sh && sh /tmp/get-docker.sh >/tmp/get-docker.log 2>&1 || { tail -15 /tmp/get-docker.log | sed 's/^/  │ /'; die "Docker-Installation fehlgeschlagen (Protokoll /tmp/get-docker.log)."; }
-    rm -f /tmp/get-docker.sh
+    # Eigener Ordner (nur für root) statt fester Namen in /tmp: das Skript läuft als root
+    docker_tmp="$(mktemp -d)"
+    { curl -fsSL https://get.docker.com -o "$docker_tmp/get-docker.sh" && sh "$docker_tmp/get-docker.sh"; } >"$docker_tmp/get-docker.log" 2>&1 \
+      || { tail -15 "$docker_tmp/get-docker.log" | sed 's/^/  │ /'; die "Docker-Installation fehlgeschlagen (Protokoll $docker_tmp/get-docker.log)."; }
+    rm -rf "$docker_tmp"
     ok "Docker installiert"
   else
     die "Docker fehlt. Anleitung: https://docs.docker.com/engine/install/ – danach das Skript erneut starten."

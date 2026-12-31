@@ -430,13 +430,36 @@ function nextPeriod(r: Rrule, period: number): number {
 
 /** Letzter Tag (Tagnummer), der noch sicher darstellbar ist (Date reicht bis ins Jahr 275 760). */
 const MAX_DAY = dayNumber(275_000, 1, 1);
+/** So viele Perioden ohne Termin, dann prüft walk, ob die Regel überhaupt noch Termine ergeben kann. */
+const EMPTY_CHECK = 50;
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/**
+ * Ergibt die Regel, jede Periode einzeln betrachtet (INTERVAL 1), überhaupt Termine? Jahre unterscheiden sich nur im
+ * Wochentag des 1. Januar und im Schalttag; jede dieser 14 Arten kommt spätestens nach 40 Jahren wieder vor. Bleiben
+ * 41 Jahre leer, bleibt es dabei – ein größeres INTERVAL wählt nur einen Teil derselben Perioden aus.
+ */
+function canOccur(r: Rrule, startDay: number, from: number): boolean {
+  const every = { ...r, interval: 1 };
+  const end = from + 41 * 366;
+  for (let p = from; p <= end; p = nextPeriod(every, p)) if (periodDays(r, startDay, p).length) return true;
+  return false;
+}
+
+/** Perioden, nach denen sich der gregorianische Kalender für diese Regel wiederholt (400 Jahre = 146 097 Tage). */
+function cyclePeriods(r: Rrule): number {
+  const n = { DAILY: 146_097, WEEKLY: 20_871, MONTHLY: 4_800, YEARLY: 400 }[r.freq];
+  return n / gcd(n, r.interval);
+}
+
 /** UTC-Tagnummer eines Zeitpunkts – das Ortsdatum liegt in jeder Zeitzone höchstens einen Tag daneben. */
 const utcDay = (ms: number) => Math.floor(ms / 86_400_000);
 
 /**
  * Termine einer Serie der Reihe nach an `visit` geben – ohne Ausnahmen, der erste Termin (DTSTART) zählt immer als
  * erster (auch für COUNT). Endet mit der Regel (COUNT/UNTIL), beim ersten Termin ab `to`, wenn `visit` false liefert,
- * oder an der Sicherheitsgrenze MAX_PERIODS bzw. am Ende des darstellbaren Zeitraums.
+ * oder an der Sicherheitsgrenze MAX_PERIODS bzw. am Ende des darstellbaren Zeitraums. Regeln, die keinen (weiteren)
+ * Termin ergeben (z. B. der 300. Montag im Jahr), enden früh statt erst an der Sicherheitsgrenze (#281).
  *
  * `visit` bekommt den Tag (Tagnummer des Ortsdatums) und `get`, das den Termin erst bei Bedarf in Zeitpunkte umrechnet:
  * Die Umrechnung über Intl ist der teure Teil, Tage weit vor dem gesuchten Zeitraum werden nur gezählt. Die Grenzen
@@ -466,9 +489,16 @@ function walk(src: SeriesSource, r: Rrule, to: number, visit: (day: number, get:
   const untilDay = r.until != null ? utcDay(r.until) : Infinity;
   const toDay = Number.isFinite(to) ? utcDay(to) : Infinity;
 
+  const cycle = cyclePeriods(r);
+  let empty = 0;
   let period = periodOf(r, startDay);
   for (let i = 0; i < MAX_PERIODS; i++, period = nextPeriod(r, period)) {
-    for (const day of periodDays(r, startDay, period)) {
+    // Kein Tag liegt vor dem Beginn seiner Periode: ab hier kann nichts mehr vor der Grenze liegen
+    if (period > MAX_DAY || period > untilDay + 1 || period > toDay + 1) return;
+    const days = periodDays(r, startDay, period);
+    empty = days.length ? 0 : empty + 1;
+    if (empty >= cycle || (empty === EMPTY_CHECK && !canOccur(r, startDay, period))) return;
+    for (const day of days) {
       // Ein Tag nach dem ersten Termin beginnt immer später als dieser (gleiche Uhrzeit bzw. Mitternacht)
       if (day <= startDay) continue;
       if (day > MAX_DAY || day > untilDay + 1 || day > toDay + 1) return;

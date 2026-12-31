@@ -8,6 +8,7 @@ import type { Connection, TestStep } from './common.js';
 import { allowedPrivateHosts, scrub } from './common.js';
 import { contentWarning, limitsFor, markerFor, MASTODON_MAX, socialText } from './channels.js';
 import { connectionTestImage } from './meta.js';
+import { stripTags } from '../lib/markup.js';
 
 /**
  * Mastodon (#215) über die offizielle Mastodon-API der frei wählbaren Instanz. Geprüft am 16.11.2026 auf
@@ -273,10 +274,10 @@ export async function publishMastodon(c: Connection, sec: Record<string, string>
 
 /** Mastodon liefert den Text als HTML – für die Wiedererkennung in Text zurückverwandeln. */
 export function mastodonHtmlToText(html: string): string {
-  return String(html ?? '')
+  const lines = String(html ?? '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n');
+  return stripTags(lines)
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')

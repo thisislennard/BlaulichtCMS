@@ -118,7 +118,7 @@ export function redactPath(url: string): string {
   return url
     .split('?')[0]
     .replace(/^(\/api\/v1\/inbound\/fe2\/[^/]+\/)[^/]+/, '$1***')
-    .replace(/^(\/u\/|\/l\/|\/einladung\/|\/api\/v1\/public\/upload\/|\/api\/v1\/auth\/invite\/|\/api\/v1\/m\/)[^/]+/, '$1***');
+    .replace(/^(\/u\/|\/l\/|\/einladung\/|\/presse-abmelden\/|\/api\/v1\/public\/(?:upload|social|calendar|press\/unsubscribe)\/|\/api\/v1\/auth\/invite\/|\/api\/v1\/m\/)[^/]+/, '$1***');
 }
 
 async function auditDenied(req: FastifyRequest, code: string) {

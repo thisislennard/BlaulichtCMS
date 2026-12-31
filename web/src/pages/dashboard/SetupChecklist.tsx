@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, put } from '../../api/client';
-import { Badge, Button, Card, cx } from '../../components/ui/core';
+import { Badge, Button, Card, cx, SkeletonRows } from '../../components/ui/core';
 import { Icon } from '../../components/ui/Icon';
 import { useErrorToast } from '../../components/ui/overlays';
 import { navItem, navigation } from '../../config/navigation';
@@ -65,6 +65,22 @@ export function useSetupChecklist(enabled = true) {
   return useQuery({ queryKey: ['setup-checklist'], queryFn: () => get<Checklist>('/setup/checklist'), enabled: enabled && can('settings.general'), staleTime: 0, refetchInterval: 60_000, refetchOnWindowFocus: true });
 }
 
+const DONE_KEY = 'bc-setup-done';
+/**
+ * Ob die Kachel steht, solange der Stand noch lädt: wie beim letzten Mal in diesem Browser. Sonst erschiene sie nach
+ * erledigter Einrichtung bei jedem Öffnen kurz und verschwände wieder – das ganze Dashboard sprang.
+ */
+export function setupTileVisible(data: Checklist | undefined): boolean {
+  try {
+    if (!data) return localStorage.getItem(DONE_KEY) !== '1';
+    if (data.visible) localStorage.removeItem(DONE_KEY);
+    else localStorage.setItem(DONE_KEY, '1');
+  } catch {
+    /* kein Speicher: Kachel zeigen */
+  }
+  return data?.visible ?? true;
+}
+
 /** Aus- und Einblenden speichern; die Antwort ist der neue Stand der Checkliste (ersetzt ihn sofort). */
 export function useChecklistChange() {
   const qc = useQueryClient();
@@ -100,7 +116,7 @@ export function SetupTile() {
  */
 export function SetupChecklist({ data }: { data: Checklist | undefined }) {
   const { busy, change } = useChecklistChange();
-  if (!data) return <p className="m-0 text-sm text-fg-muted">Wird geladen …</p>;
+  if (!data) return <SkeletonRows rows={8} />; // etwa so hoch wie die Liste, damit nichts springt
   const shown = data.items.filter((i) => !i.hidden);
   const open = shown.filter((i) => !i.done);
   return (

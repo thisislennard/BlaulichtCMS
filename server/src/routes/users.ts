@@ -111,8 +111,9 @@ export async function userRoutes(app: FastifyInstance) {
   /** Offene Einladung bzw. offenen Passwort-Link widerrufen. Der Link funktioniert danach nicht mehr. */
   app.post('/users/:id/revoke-link', { preHandler: requireAuth('user.invite') }, async (req) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
-    const user = await one<any>('SELECT id, email FROM users WHERE id = $1', [id]);
+    const user = await one<any>('SELECT id, email, roles FROM users WHERE id = $1', [id]);
     if (!user) throw notFound();
+    assertRolesWithinOwn(req, user.roles, ABOVE);
     const r = await pool.query('UPDATE invitations SET revoked_at = now(), revoked_by = $2 WHERE user_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()', [id, req.auth!.user?.id ?? null]);
     await audit(req.auth!.actor, 'user.invite_revoked', { type: 'user', id, label: user.email }, { anzahl: r.rowCount });
     return { revoked: r.rowCount };
@@ -207,6 +208,7 @@ export async function userRoutes(app: FastifyInstance) {
   /**
    * Alle Sitzungen eines Kontos beenden (auch gemerkte) und alle vertrauenswürdigen Geräte entfernen – z. B. bei
    * verlorenem Telefon oder Verdacht auf eine übernommene Sitzung. Beim eigenen Konto bleibt diese Sitzung bestehen.
+   * Bewusst auch für Konten mit mehr Rechten: Im Verdachtsfall soll das sofort gehen, und es verschafft keine Rechte.
    */
   app.post('/users/:id/end-sessions', { preHandler: requireAuth('user.sessions') }, async (req) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
