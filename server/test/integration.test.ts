@@ -504,6 +504,12 @@ describe('Fortsetzbarer Upload (M2)', () => {
     const again = await anonymous.post(base, { clientKey: 'video-key-0001', name: 'einsatz.mp4', size: data.length, type: 'video/mp4' });
     expect(again.json.id).toBe(s.json.id);
     expect(again.json.received).toBe(offset);
+    // Ein zweiter Link derselben Sammlung und die Medienverwaltung kommen nicht an diese Sitzung (#286)
+    const other = `/public/upload/${(await editor.post(`/collections/${collectionId}/links`, { days: 1 })).json.url.split('/u/')[1]}/sessions`;
+    expect((await anonymous.get(`${other}/${s.json.id}`)).status).toBe(404);
+    expect((await put(anonymous, `${other}/${s.json.id}?offset=${offset}`, data.subarray(offset, offset + 10))).status).toBe(404);
+    expect((await anonymous.post(other, { clientKey: 'video-key-0001', name: 'einsatz.mp4', size: data.length })).status).toBe(409);
+    expect((await editor.get(`/collections/${collectionId}/upload-sessions/${s.json.id}`)).status).toBe(404);
     let last: any;
     while (offset < data.length) {
       last = await put(anonymous, `${base}/${s.json.id}?offset=${offset}`, data.subarray(offset, offset + chunk));
@@ -1478,6 +1484,11 @@ describe('Warnentwürfe (M3) und Warnstufen-Assistent (#41)', () => {
     expect((await admin.post(`/keyword-questions/${q.rauch_wohngebiet}/approve`)).status).toBe(403);
     expect((await warnApprover.post(`/keyword-questions/${q.rauch_wohngebiet}/approve`)).status).toBe(200);
     expect((await warnApprover.post(`/keyword-questions/${q.evakuierung}/approve`)).status).toBe(200);
+    // Ausblenden: unbekannte Kennung → 404, sonst Eintrag im Audit (#287)
+    expect((await admin.post(`/keyword-questions/${crypto.randomUUID()}/retire`)).status).toBe(404);
+    const spare = await admin.post(`/warning-keywords/${keywordId}/questions`, { key: 'nur_test', text: 'Nur für den Test?' });
+    expect((await admin.post(`/keyword-questions/${spare.json.id}/retire`)).status).toBe(200);
+    expect((await one<any>(`SELECT count(*)::int AS n FROM audit_events WHERE action = 'warning.question_retired'`))!.n).toBe(1);
     const qs = await author.get(`/warning-keywords/${keywordId}/questions`);
     expect(qs.json.map((x: any) => x.key).sort()).toEqual(['evakuierung', 'rauch_wohngebiet']);
   });
@@ -2127,7 +2138,9 @@ describe('Verbindungen (M4): FE2, Facebook, Instagram, amtliche Warnfeeds', () =
     expect((await one<any>(`SELECT last_seen_at FROM official_warnings WHERE connection_id = $1 AND identifier = 'W-2'`, [wfId]))!.last_seen_at).toBeTruthy();
     // Ohne automatische Banner: Entwurf mit Link zur Originalquelle (normale Freigabe)
     const site = await one<any>(`SELECT id FROM wp_sites WHERE status = 'active' LIMIT 1`);
-    const bd = await editor.post(`/official-warnings/${list.find((w: any) => w.identifier === 'W-2').id}/banner-draft`, { siteId: site.id });
+    const w2 = list.find((w: any) => w.identifier === 'W-2').id;
+    expect((await editor.post(`/official-warnings/${w2}/banner-draft`, { siteId: crypto.randomUUID() })).status).toBe(409);
+    const bd = await editor.post(`/official-warnings/${w2}/banner-draft`, { siteId: site.id });
     const b = await one<any>(`SELECT * FROM banners WHERE id = $1`, [bd.json.id]);
     expect(b.approved_hash).toBeNull();
     expect(b.link_url).toBe('https://example.invalid/warnung/W-2');

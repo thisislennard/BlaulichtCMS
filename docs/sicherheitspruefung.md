@@ -97,6 +97,22 @@ nutzen sie. Ein `style`-Attribut kann keine Selektoren enthalten – die bekannt
 und `blob:` geladen werden. Nonces oder Hashes für jedes Attribut wären bei React nicht praktikabel. Browser ohne
 `style-src-attr` (sehr alte Versionen) fallen auf `style-src 'self'` zurück und zeigen dann nur die Inline-Werte nicht.
 
+### Nachprüfung Dezember 2026 (nach 0.10.0)
+
+Code-Review von Server, Oberfläche, Bridge, Skripten und Abhängigkeiten. Die Funde stehen in #280 bis #287, belegt durch
+`server/test/haertung.test.ts` und Ergänzungen in `server/test/integration.test.ts`:
+
+- Fremdtext (Mails, Feeds, Warnmeldungen) wird mit einem Aufwand verarbeitet, der nur mit der Länge wächst.
+- Serienregeln im Kalender, die keinen Termin ergeben, enden früh.
+- Ausgehende Abrufe erlauben nur gewöhnliche öffentliche Adressen; Inhalte gehen bei Weiterleitungen nie an einen anderen
+  Host.
+- Liegengebliebene Zwischendateien der Sicherung werden nach drei Stunden entfernt, der Kachelspeicher ist auf 512 MB
+  begrenzt.
+- Upload-Sitzungen gelten nur für den Link, über den sie angelegt wurden.
+
+**Bewusst so belassen:** „Sitzungen beenden“ und Umbenennen gehen auch bei Konten mit mehr Rechten. Beides verschafft
+keine Rechte, und bei Verdacht auf eine übernommene Sitzung soll das Abmelden sofort möglich sein.
+
 ## Lasttest
 
 Abnahme M4: 90 Fotos (2400 × 1600, je ca. 2 MB) und 3 Full-HD-Videos über den öffentlichen Upload in rund 2 Minuten
