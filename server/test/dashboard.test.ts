@@ -10,6 +10,8 @@ import { hashPassword } from '../src/auth/passwords.js';
 import { invalidateRoles, reloadRoles } from '../src/auth/roles.js';
 import { setupChecklist } from '../src/lib/setup-checklist.js';
 import { unusedModules } from '../src/routes/dashboard.js';
+import { localDate, midnight } from '../src/calendar/recurrence.js';
+import { calendarTimeZone } from '../src/calendar/store.js';
 
 /**
  * Dashboard je Rolle mit neuen Kacheln (#254), Checkliste „BlaulichtCMS startklar“ und Begrüßung neuer Konten (#255)
@@ -133,9 +135,16 @@ describe('Standardansicht je Rolle (#254)', () => {
   });
 
   it('Kacheln erscheinen, sobald das Modul genutzt wird; Vorlagen und eigene Layouts bleiben unverändert', async () => {
+    // Überfällige Frist und Termin liegen immer am heutigen Ortstag, auch wenn der Test kurz vor oder nach Mitternacht läuft
+    const now = Date.now();
+    const tz = await calendarTimeZone();
+    const dayStart = midnight(localDate(now, tz), tz);
+    const nextDay = midnight(localDate(dayStart + 36 * 60 * 60_000, tz), tz);
+    const overdueAt = new Date(now - Math.min(2 * 60 * 60_000, (now - dayStart) / 2));
+    const startAt = now + Math.min(60 * 60_000, (nextDay - now) / 2);
     // Presseanfrage, Termin und Website → Module in Gebrauch
-    await pool.query(`INSERT INTO press_requests (case_no, topic, assignee_id, due_at) VALUES ('P-TEST-1', 'Fiktive Anfrage zur Übung', $1, now() - interval '2 hours'), ('P-TEST-2', 'Zweite Anfrage', $1, now() + interval '2 days'), ('P-TEST-3', 'Ohne Zuständigkeit', NULL, NULL)`, [ids.presse]);
-    const ev = await c.redaktion.post('/calendar/events', { title: 'Dienstabend (fiktiv)', start: new Date(Date.now() + 60 * 60_000).toISOString(), end: new Date(Date.now() + 2 * 60 * 60_000).toISOString() });
+    await pool.query(`INSERT INTO press_requests (case_no, topic, assignee_id, due_at) VALUES ('P-TEST-1', 'Fiktive Anfrage zur Übung', $1, $2::timestamptz), ('P-TEST-2', 'Zweite Anfrage', $1, now() + interval '2 days'), ('P-TEST-3', 'Ohne Zuständigkeit', NULL, NULL)`, [ids.presse, overdueAt]);
+    const ev = await c.redaktion.post('/calendar/events', { title: 'Dienstabend (fiktiv)', start: new Date(startAt).toISOString(), end: new Date(startAt + 60 * 60_000).toISOString() });
     expect(ev.status, JSON.stringify(ev.json)).toBe(200);
     await pool.query(`INSERT INTO wp_sites (name, status, site_url, last_seen_at) VALUES ('Musterwehr (fiktiv)', 'active', 'https://example.org', now())`);
     const unused = await unusedModules();
