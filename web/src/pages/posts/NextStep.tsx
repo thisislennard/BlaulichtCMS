@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { MediaItem } from '../../api/types';
-import { Card, cx, Rev, StatusBadge } from '../../components/ui/core';
+import { Card, cx, StatusBadge } from '../../components/ui/core';
 import { Icon } from '../../components/ui/Icon';
 import { plural } from '../../lib/format';
 
@@ -48,9 +48,11 @@ export function draftSteps(x: StepInput): Step[] {
 
   const images = x.mediaIds.filter((id) => x.media[id]?.kind === 'image');
   const withAlt = images.filter((id) => (x.mediaAlt[id] ?? x.media[id]?.alt_text ?? '').trim()).length;
-  steps.push(images.length ? { key: 'alt', state: withAlt === images.length ? 'done' : 'todo', label: `Alternativtexte (${withAlt} von ${images.length})`, target: withAlt === images.length ? undefined : { section: 'medien' } } : { key: 'alt', state: 'open', label: 'Alternativtexte (0 von 0)', detail: 'keine Bilder' });
+  // Ohne Bilder gibt es hier nichts zu tun – der Schritt entfällt (#291)
+  const alt: Step | null = (images.length ? { key: 'alt', state: withAlt === images.length ? 'done' : 'todo', label: `Alternativtexte (${withAlt} von ${images.length})`, detail: withAlt === images.length ? undefined : 'kurz beschreiben, was zu sehen ist', target: withAlt === images.length ? undefined : { section: 'medien' } } : null);
+  if (alt) steps.push(alt);
 
-  steps.push(x.targets.length ? { key: 'ziele', state: 'done', label: 'Ziele', detail: x.targets.join(', ') } : { key: 'ziele', state: 'todo', label: 'Ziele', detail: 'nur intern – Website oder Netzwerk wählen', target: { section: 'website' } });
+  steps.push(x.targets.length ? { key: 'ziele', state: 'done', label: 'Ziele', detail: x.targets.join(', ') } : { key: 'ziele', state: 'todo', label: 'Ziele', detail: 'bisher nur intern – Website oder Netzwerk wählen', target: { section: 'website' } });
   return steps;
 }
 
@@ -61,18 +63,13 @@ const ICON: Record<StepState, { name: string; cls: string; sr: string }> = {
 };
 
 /** Liste der Schritte; `action` je Schritt (Sprung, Übernehmen …), `submit` als letzter Schritt. */
-export function NextStepCard({ id, state, revision, notice, steps, actionFor, submit }: { id?: string; state: string; revision: number; notice?: ReactNode; steps: Step[]; actionFor: (s: Step) => ReactNode; submit: { detail?: ReactNode; action?: ReactNode } }) {
+export function NextStepCard({ id, state, notice, steps, actionFor, submit }: { id?: string; state: string; notice?: ReactNode; steps: Step[]; actionFor: (s: Step) => ReactNode; submit: { detail?: ReactNode; action?: ReactNode } }) {
   const next = steps.find((s) => s.state === 'todo')?.key ?? 'einreichen';
   return (
     <Card
       id={id}
       title="Nächster Schritt"
-      action={
-        <span className="flex items-center gap-2">
-          <StatusBadge status={state} />
-          <Rev n={revision} className="text-fg-muted" />
-        </span>
-      }
+      action={<StatusBadge status={state} />}
     >
       <div className="flex flex-col gap-3 text-sm">
         {notice}

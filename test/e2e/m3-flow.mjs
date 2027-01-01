@@ -109,7 +109,7 @@ try {
     await p.waitForURL(/\/warnungen\/[0-9a-f-]{36}$/);
     caseId = p.url().split('/').pop();
     await p.screenshot({ path: path.join(OUT, '01-vorgang.png') });
-    await p.getByRole('button', { name: 'Weiter' }).click();
+    // Eine neue Erstmeldung öffnet gleich im Schritt „Stichwort & Warnstufe“ (#293)
     await p.getByLabel('Stichwort suchen').fill('waldbr');
     await p.getByRole('button', { name: /F-WALD-2/ }).click();
     await p.locator('fieldset', { hasText: 'Wohngebiet' }).getByRole('button', { name: 'ja' }).click();
@@ -135,7 +135,7 @@ try {
     await p.getByLabel('Rückrufkontakt').fill('Testperson, 0000 000000');
     await p.screenshot({ path: path.join(OUT, '03-inhalt.png'), fullPage: true });
     await p.getByRole('button', { name: 'Weiter' }).click();
-    await p.getByText('Die Warnstufe ist noch nicht bestätigt.').first().waitFor();
+    await p.getByRole('button', { name: 'Warnstufe bestätigen' }).waitFor();
     const d = await author.get(`/warnings/${caseId}`);
     expect(d.revision.suggestion.level === 3, 'Vorschlag fehlt');
     expect(d.revision.level_decision === null, 'Stufe darf nicht automatisch bestätigt sein');

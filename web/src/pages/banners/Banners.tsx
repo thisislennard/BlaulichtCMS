@@ -7,7 +7,7 @@ import { Button, Card, cx, EmptyAction, EmptyLine, EmptyState, ErrorBox, FieldWr
 import { FilterEmpty, ListToolbar, useGrowingList } from '../../components/ui/list';
 import { BANNER_TABS, inBannerTab, olderRevisionLive } from './bannerTabs';
 import { Dialog, useErrorToast, useToast, useConfirm } from '../../components/ui/overlays';
-import { FormProblems, useFormCheck } from '../../components/ui/form';
+import { FormProblems, MoreFields, useFormCheck } from '../../components/ui/form';
 import { useAuth } from '../../lib/auth';
 import { useLinkedItem } from '../../lib/linked-item';
 import { useListState } from '../../lib/listState';
@@ -197,27 +197,11 @@ function BannerDialog({ banner, sites, onClose }: { banner: Banner | null; sites
           <Textarea id="b-text" rows={2} value={v.text} onChange={(e) => setV({ ...v, text: e.target.value })} maxLength={500} />
         </FieldWrap>
         <div className="grid sm:grid-cols-2 gap-4">
-          <FieldWrap label="Schweregrad" help="Farbe und Darstellung je Schweregrad legt die Website fest (Bridge-Einstellungen)." htmlFor="b-tone">
+          <FieldWrap label="Schweregrad" help="Bestimmt Farbe und Auffälligkeit auf der Website." htmlFor="b-tone" className="sm:col-span-2">
             <Select id="b-tone" value={v.tone} onChange={(e) => setV({ ...v, tone: e.target.value as any })}>
               <option value="info">Hinweis</option>
               <option value="warning">Warnung</option>
               <option value="danger">Gefahr</option>
-            </Select>
-          </FieldWrap>
-          <FieldWrap label="Priorität" help="Bei mehreren Bannern steht die höchste Priorität oben." htmlFor="b-prio">
-            <Select id="b-prio" value={v.priority} onChange={(e) => setV({ ...v, priority: Number(e.target.value) })}>
-              <option value={3}>hoch</option>
-              <option value={2}>normal</option>
-              <option value={1}>niedrig</option>
-            </Select>
-          </FieldWrap>
-          <FieldWrap label="Darstellung" htmlFor="b-display" help={effectiveDisplay(v.display, v.tone, sites.find((s) => s.id === v.siteId)) ? `Auf dieser Website: ${effectiveDisplay(v.display, v.tone, sites.find((s) => s.id === v.siteId))}` : 'Popup = Dialog beim Aufruf der Seite; jede Person schließt ihn einmal.'}>
-            <Select id="b-display" value={v.display} onChange={(e) => setV({ ...v, display: e.target.value as BannerDisplay })}>
-              {DISPLAY_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
             </Select>
           </FieldWrap>
           <FieldWrap label="Start" htmlFor="b-start">
@@ -226,13 +210,33 @@ function BannerDialog({ banner, sites, onClose }: { banner: Banner | null; sites
           <FieldWrap label="Ablauf" required help="Die Website blendet das Banner danach selbst aus – auch ohne Verbindung." htmlFor="b-end" error={check.error('b-end')}>
             <Input id="b-end" type="datetime-local" value={v.endsAt} onChange={(e) => setV({ ...v, endsAt: e.target.value })} />
           </FieldWrap>
-          <FieldWrap label="Link (optional)" htmlFor="b-link">
-            <Input id="b-link" type="url" value={v.linkUrl} onChange={(e) => setV({ ...v, linkUrl: e.target.value })} placeholder="https://" />
-          </FieldWrap>
-          <FieldWrap label="Linktext" htmlFor="b-linktext">
-            <Input id="b-linktext" value={v.linkText} onChange={(e) => setV({ ...v, linkText: e.target.value })} maxLength={60} placeholder="Mehr erfahren" />
-          </FieldWrap>
         </div>
+        <MoreFields hint="Link, Darstellung, Reihenfolge" filled={!!banner && (!!banner.link_url || (banner.display ?? 'auto') !== 'auto' || banner.priority !== 2)}>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <FieldWrap label="Link (optional)" htmlFor="b-link">
+              <Input id="b-link" type="url" value={v.linkUrl} onChange={(e) => setV({ ...v, linkUrl: e.target.value })} placeholder="https://" />
+            </FieldWrap>
+            <FieldWrap label="Linktext" htmlFor="b-linktext">
+              <Input id="b-linktext" value={v.linkText} onChange={(e) => setV({ ...v, linkText: e.target.value })} maxLength={60} placeholder="Mehr erfahren" />
+            </FieldWrap>
+            <FieldWrap label="Darstellung" htmlFor="b-display" help={effectiveDisplay(v.display, v.tone, sites.find((s) => s.id === v.siteId)) ? `Auf dieser Website: ${effectiveDisplay(v.display, v.tone, sites.find((s) => s.id === v.siteId))}` : 'Popup = Dialog beim Aufruf der Seite; jede Person schließt ihn einmal.'}>
+              <Select id="b-display" value={v.display} onChange={(e) => setV({ ...v, display: e.target.value as BannerDisplay })}>
+                {DISPLAY_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </FieldWrap>
+            <FieldWrap label="Priorität" help="Bei mehreren Bannern steht die höchste Priorität oben." htmlFor="b-prio">
+              <Select id="b-prio" value={v.priority} onChange={(e) => setV({ ...v, priority: Number(e.target.value) })}>
+                <option value={3}>hoch</option>
+                <option value={2}>normal</option>
+                <option value={1}>niedrig</option>
+              </Select>
+            </FieldWrap>
+          </div>
+        </MoreFields>
       </div>
     </Dialog>
   );

@@ -114,7 +114,7 @@ export function RequestDialog({ request, onClose }: { request?: PressRequest; on
           <Input id="pr-topic" value={v.topic} maxLength={300} onChange={(e) => set({ topic: e.target.value })} placeholder="z. B. Brand in der Lagerhalle" />
         </FieldWrap>
         <FieldWrap label="Anfrage" htmlFor="pr-body" help="Was genau wird gefragt? Bei Anrufen: Stichpunkte zum Gespräch.">
-          <Textarea id="pr-body" rows={5} value={v.body} maxLength={20000} onChange={(e) => set({ body: e.target.value })} />
+          <Textarea id="pr-body" rows={3} value={v.body} maxLength={20000} onChange={(e) => set({ body: e.target.value })} />
         </FieldWrap>
         <div className="grid sm:grid-cols-2 gap-4">
           <FieldWrap label="Medium/Redaktion" htmlFor="pr-outlet">

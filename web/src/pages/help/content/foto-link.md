@@ -8,7 +8,7 @@ Mit einem Upload-Link laden Personen **ohne Konto** Fotos und Videos direkt vom 
 
 Beim Anlegen wählst du die **Gültigkeit**: 6 Stunden, 24 Stunden, 3 Tage, 7 Tage, eine eigene Dauer in Tagen oder **Bis Termin** (Datum und Uhrzeit). Die Höchstdauer steht unter Einstellungen → Medien & Upload (Standard 90 Tage). Optional bekommt jeder Link einen eigenen **Begrüßungstext**, der oben auf der Upload-Seite steht – statt des Hinweises der Sammlung.
 
-Zu jedem Link gibt es **Link kopieren**, **QR-Code anzeigen**, **Aushang drucken** und **Teilen** (WhatsApp, E-Mail, Teilen-Dialog des Geräts, QR-Code als PNG oder SVG). Siehe [QR-Codes und Aushänge](/hilfe/qr-codes).
+Zu jedem Link gibt es **Link kopieren**, **QR-Code anzeigen** (dort auch **Aushang drucken**) und **Teilen** (WhatsApp, E-Mail, Teilen-Dialog des Geräts, QR-Code als PNG oder SVG). Siehe [QR-Codes und Aushänge](/hilfe/qr-codes).
 
 ## Link bedienen
 
@@ -21,7 +21,7 @@ Das Menü (⋯) neben jedem Link bietet:
 - **Neu erzeugen:** neuer Link und QR-Code mit denselben Einstellungen. Der bisherige Link, sein QR-Code und gedruckte Aushänge funktionieren sofort nicht mehr – praktisch, wenn ein Link in falsche Hände geraten ist.
 - **Widerrufen:** beendet den Link endgültig.
 
-Die Liste zeigt je Link Status (Aktiv, Pausiert, Abgelaufen, Widerrufen), Ablauf, Anzahl und Umfang der Dateien, wer ihn angelegt hat und wann er zuletzt genutzt wurde.
+Die Liste zeigt je Link Status (Aktiv, Pausiert, Abgelaufen, Widerrufen), Ablauf, Anzahl und Umfang der Dateien. Unter **Einzelheiten** steht, wer ihn angelegt hat und wann er zuletzt genutzt wurde. Zuerst erscheinen höchstens zwei nutzbare Links, alle übrigen über **Weitere Links anzeigen**.
 
 **Link nur einmal anzeigen** (Einstellungen → Medien & Upload, Standard aus): Dann speichert BlaulichtCMS nur eine Prüfsumme des Links. Link und QR-Code erscheinen genau einmal direkt nach dem Anlegen bzw. „Neu erzeugen“ – bitte sofort kopieren oder den Aushang drucken. Ist die Einstellung aus, liegt der Link verschlüsselt vor und lässt sich jederzeit erneut anzeigen und drucken.
 

@@ -100,6 +100,9 @@ export const navigation: NavGroup[] = [
  */
 export const MOBILE_TABS: string[] = ['dashboard', 'posts', 'approvals', 'pressRequests', 'warnings', 'media', 'calendar', 'incidents', 'notifications'];
 
+/** Kurze Beschriftung in der unteren Leiste, wo die Menübezeichnung dort abgeschnitten würde (#295). */
+export const MOBILE_TAB_LABELS: Record<string, string> = { pressRequests: 'Presse', warnings: 'Warnungen' };
+
 /**
  * Schnellaktionen der unteren Leiste (Knopf „＋“), je nach Recht. `sichten` listet zusätzlich die Sammlungen mit
  * offenen Dateien (ein Tipp öffnet die Sichtung); höchstens zwei Tipps von jeder Seite aus.

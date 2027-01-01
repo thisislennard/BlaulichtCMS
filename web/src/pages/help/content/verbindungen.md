@@ -297,7 +297,7 @@ Mastodon ist ein kostenloses, dezentrales Netzwerk: Jede **Instanz** (Server) ha
 | Einstellung | Bedeutung |
 |---|---|
 | Sichtbarkeit | **Öffentlich** (Zeitleisten und Suche), **Nicht gelistet** (öffentlich lesbar, nicht in öffentlichen Zeitleisten) oder **Nur Folgende**. |
-| Inhaltswarnung | Je Beitrag optional im Beitrag unter **Soziale Netzwerke**: Der Beitrag erscheint hinter der Warnung (z. B. „Einsatz mit Verletzten“) und ist erst nach einem Klick lesbar. Sie zählt zur Höchstlänge. |
+| Inhaltswarnung | Je Beitrag optional im Beitrag unter **Eigene Texte je Netzwerk**: Der Beitrag erscheint hinter der Warnung (z. B. „Einsatz mit Verletzten“) und ist erst nach einem Klick lesbar. Sie zählt zur Höchstlänge. |
 | Sprache | Sprachcode der Beiträge, Standard `de` – hilft Suche und Übersetzung. |
 
 Beim **Entfernen** löscht BlaulichtCMS den Beitrag über die Schnittstelle. Ein erneuter Versuch nach unklarem Ausgang legt keinen zweiten Beitrag an: BlaulichtCMS schickt einen Wiederholungsschutz mit (Idempotency-Key) und sucht vorher im Konto nach dem Beitrag.

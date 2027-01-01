@@ -6,7 +6,7 @@ import { ShareActions } from '../../components/share';
 import { Badge, Button, Card, FieldWrap, Input, Notice, Select, StatusBadge, Textarea } from '../../components/ui/core';
 import { Dialog, Menu, useConfirm, useErrorToast, useToast } from '../../components/ui/overlays';
 import { useAuth } from '../../lib/auth';
-import { fmtBytes, fmtDateTime, fmtRelative, fromLocalInput, toLocalInput } from '../../lib/format';
+import { fmtBytes, fmtDateTime, fmtRelative, fromLocalInput, toLocalInput, plural } from '../../lib/format';
 import { FolderOptions, folderPath, type Folder } from './organize';
 import { LinkOptionsFields, optsFromLink, optsPayload, optsValid, type LinkOpts } from './LinkOptions';
 
@@ -277,10 +277,14 @@ export function UploadLinksCard({ collection, links, folders = [], onChanged }: 
     onChanged();
   };
   const activeLinks = links.filter((l) => l.state === 'active');
+  // Zuerst nur nutzbare Links, höchstens zwei; abgelaufene und widerrufene auf Wunsch (#292)
+  const [all, setAll] = useState(false);
+  const usable = links.filter((l) => l.state !== 'revoked' && l.state !== 'expired').slice(0, 2);
+  const main = usable.length ? usable : links.slice(0, 1);
   return (
     <Card
       title="Upload-Links"
-      subtitle="Personen ohne Konto laden über den Link oder QR-Code in genau diese Sammlung hoch."
+      subtitle="Wer den Link oder QR-Code hat, kann hier Fotos hochladen – ohne Konto."
       action={
         <Button size="sm" icon="Plus" onClick={() => setCreating(true)} disabled={!!c.archived_at}>
           Neuer Link
@@ -295,18 +299,19 @@ export function UploadLinksCard({ collection, links, folders = [], onChanged }: 
       {links.length === 0 && <p className="m-0 text-sm text-fg-muted">Noch kein Upload-Link.</p>}
       {c.archived_at && links.some((l) => l.state === 'active') && <Notice className="mb-2">Die Sammlung ist archiviert – über ihre Links kann niemand hochladen. Nach „Wiederherstellen“ gelten aktive Links wieder.</Notice>}
       <ul className="m-0 p-0 list-none flex flex-col divide-y divide-line">
-        {links.map((l) => {
+        {(all ? links : main).map((l) => {
           const changeable = l.state !== 'revoked';
           return (
             <li key={l.id} className="py-3 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-start gap-2">
+                <div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 min-h-[var(--bc-h-ctl-sm)]">
                 {c.archived_at && l.state === 'active' ? <Badge tone="neutral">Sammlung archiviert</Badge> : <StatusBadge status={l.state} />}
                 <span className="font-medium">{l.label || 'Upload-Link'}</span>
                 <span className="text-sm text-fg-muted">
                   {l.state === 'revoked' ? `widerrufen ${fmtRelative(l.revoked_at)}` : l.state === 'expired' ? `abgelaufen ${fmtRelative(l.expires_at)}` : `gültig bis ${fmtDateTime(l.expires_at)}`} · {l.upload_count} von {l.max_files} Dateien
                   {l.bytes ? ` · ${fmtBytes(l.bytes)}` : ''}
                 </span>
-                <span className="flex-1" />
+                </div>
                 {changeable && (
                   <Menu
                     size="sm"
@@ -358,20 +363,10 @@ export function UploadLinksCard({ collection, links, folders = [], onChanged }: 
                   />
                 )}
               </div>
-              {l.welcome_text && <p className="m-0 text-sm text-fg-muted line-clamp-2">Begrüßung: {l.welcome_text}</p>}
-              {linkOptionSummary(l) && <p className="m-0 text-sm text-fg-muted">{linkOptionSummary(l)}</p>}
-              {l.folder_id && folders.some((f) => f.id === l.folder_id) && (
-                <p className="m-0 text-sm text-fg-muted">Zielordner: {folderPath(folders, l.folder_id).map((f) => f.name).join(' › ')}</p>
-              )}
-              <div className="text-meta text-fg-muted">
-                angelegt {fmtRelative(l.created_at)}
-                {l.created_by_name ? ` von ${l.created_by_name}` : ''}
-                {l.last_used_at ? ` · zuletzt genutzt ${fmtRelative(l.last_used_at)}` : ''}
-                {l.regenerated_at ? ` · neu erzeugt ${fmtRelative(l.regenerated_at)}` : ''}
-              </div>
               {(l.state === 'active' || l.state === 'paused' || l.state === 'full') && l.url && !c.archived_at && (
                 <ShareActions
                   share
+                  compact
                   target={{
                     url: l.url,
                     title: c.title,
@@ -381,11 +376,33 @@ export function UploadLinksCard({ collection, links, folders = [], onChanged }: 
                   }}
                 />
               )}
+              {/* Nebensächliches zugeklappt (#292): die Fotos der Sammlung sollen ohne langes Scrollen erreichbar sein */}
+              <details className="text-sm">
+                <summary className="cursor-pointer text-meta text-fg-muted hover:text-fg max-md:py-[12px]">Einzelheiten</summary>
+                <div className="flex flex-col gap-1 pt-1.5">
+                  {l.welcome_text && <p className="m-0 text-sm text-fg-muted line-clamp-2">Begrüßung: {l.welcome_text}</p>}
+                  {linkOptionSummary(l) && <p className="m-0 text-sm text-fg-muted">{linkOptionSummary(l)}</p>}
+                  {l.folder_id && folders.some((f) => f.id === l.folder_id) && (
+                    <p className="m-0 text-sm text-fg-muted">Zielordner: {folderPath(folders, l.folder_id).map((f) => f.name).join(' › ')}</p>
+                  )}
+                  <div className="text-meta text-fg-muted">
+                    angelegt {fmtRelative(l.created_at)}
+                    {l.created_by_name ? ` von ${l.created_by_name}` : ''}
+                    {l.last_used_at ? ` · zuletzt genutzt ${fmtRelative(l.last_used_at)}` : ''}
+                    {l.regenerated_at ? ` · neu erzeugt ${fmtRelative(l.regenerated_at)}` : ''}
+                  </div>
+                </div>
+              </details>
               {(l.state === 'active' || l.state === 'paused') && l.url_hidden && <p className="m-0 text-sm text-fg-muted">Der Link wurde nur einmal angezeigt. Für einen neuen Link und QR-Code: Menü → „Neu erzeugen“.</p>}
             </li>
           );
         })}
       </ul>
+      {links.length > main.length && (
+        <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Weniger anzeigen' : plural(links.length - main.length, 'weiteren Link anzeigen', 'weitere Links anzeigen')}
+        </Button>
+      )}
       {activeLinks.length === 0 && links.length > 0 && <p className="m-0 mt-2 text-sm text-fg-muted">Kein aktiver Link – Uploads von außen sind gesperrt.</p>}
       {creating && (
         <NewLinkDialog

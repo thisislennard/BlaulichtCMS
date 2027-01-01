@@ -1,4 +1,4 @@
-Jeder teilbare Link in BlaulichtCMS hat dieselben drei Aktionen: **Link kopieren**, **QR-Code anzeigen** und **Aushang drucken**. Upload-Links haben zusätzlich **Teilen**: per WhatsApp, per E-Mail, über den Teilen-Dialog des Geräts sowie den QR-Code als PNG (1024 px, z. B. für Plakate) oder SVG herunterladen. Die QR-Codes werden in BlaulichtCMS selbst erzeugt – ohne externen Dienst.
+Jeder teilbare Link in BlaulichtCMS hat dieselben drei Aktionen: **Link kopieren**, **QR-Code anzeigen** und **Aushang drucken** (bei Upload-Links im Fenster des QR-Codes). Upload-Links haben zusätzlich **Teilen**: per WhatsApp, per E-Mail, über den Teilen-Dialog des Geräts sowie den QR-Code als PNG (1024 px, z. B. für Plakate) oder SVG herunterladen. Die QR-Codes werden in BlaulichtCMS selbst erzeugt – ohne externen Dienst.
 
 ## Aushang drucken
 

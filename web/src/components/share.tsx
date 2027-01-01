@@ -152,7 +152,7 @@ export function ShareActions({ target, size = 'sm', compact, share }: { target: 
   const [qr, setQr] = useState(false);
   return (
     <div className="flex flex-wrap gap-2">
-      <CopyButton value={target.url} label={compact ? 'Kopieren' : 'Link kopieren'} size={size} />
+      <CopyButton value={target.url} label={compact && !share ? 'Kopieren' : 'Link kopieren'} size={size} />
       <Button size={size} icon="QrCode" onClick={() => setQr(true)}>
         QR-Code anzeigen
       </Button>

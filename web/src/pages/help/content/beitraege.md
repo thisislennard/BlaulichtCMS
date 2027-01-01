@@ -1,6 +1,6 @@
 ## Beitragsliste
 
-Die Liste unter [Redaktion → Beiträge](/beitraege) zeigt je Beitrag Titel, Art, Fassung, Status, **Ziele** und die letzte Änderung. Unter **Ziele** stehen die Website (mit Symbol zum Ansehen, sobald veröffentlicht) und die gewählten sozialen Netzwerke – mit Haken, wenn dort veröffentlicht, mit Fehlerzeichen, wenn es fehlgeschlagen ist; „nur intern“, wenn kein Ziel gewählt ist. Ein geplanter Zeitpunkt erscheint als „geplant für Sa., 21.11., 09:00“.
+Die Liste unter [Redaktion → Beiträge](/beitraege) zeigt je Beitrag Titel, Art, Status, **Ziele** und die letzte Änderung. Unter **Ziele** stehen die Website (mit Symbol zum Ansehen, sobald veröffentlicht) und die gewählten sozialen Netzwerke – mit Haken, wenn dort veröffentlicht, mit Fehlerzeichen, wenn es fehlgeschlagen ist; „nur intern“, wenn kein Ziel gewählt ist. Ein geplanter Zeitpunkt erscheint als „geplant für Sa., 21.11., 09:00“.
 
 Das **Suchfeld** durchsucht Titel und Text der aktuellen Fassung (Groß-/Kleinschreibung und Umlaute egal: „Uebung“ findet „Übung“). Die Reiter **In Arbeit**, **Freigabe & Veröffentlichung** und **Veröffentlicht** grenzen nach Status ein; unter **Filter** gibt es **Art**, **Ziel** (Website, ein soziales Netzwerk oder nur intern), **Zuletzt geändert von** und **Geändert** (heute, 7 Tage, 30 Tage, 12 Monate). Alles steht in der Adresse – Zurück aus einem Beitrag stellt die Auswahl wieder her.
 
@@ -19,21 +19,21 @@ Unter [Einrichtung → Beitragsvorlagen](/beitragsvorlagen) stehen Vorlagen für
 
 ## Nächster Schritt
 
-Rechts im Beitrag (am Handy oben als kurze Zeile, die Karte selbst folgt nach dem Inhalt) zeigt **Nächster Schritt**, wo der Entwurf steht – der erste offene Punkt ist hervorgehoben:
+Rechts im Beitrag (am Handy oben als kurze Zeile mit dem passenden Knopf, die Karte selbst folgt nach dem Inhalt) zeigt **Nächster Schritt**, wo der Entwurf steht – der erste offene Punkt ist hervorgehoben:
 
 | Schritt | Erledigt, wenn … | Weg dorthin |
 |---|---|---|
 | Text | Titel und Text geschrieben | – |
 | Medien | Dateien im Beitrag; optional | **Jetzt sichten →**, wenn Dateien einer Sammlung des Beitrags noch auf Sichtung warten (öffnet die Sichtung dieser Sammlung); **Übernehmen →**, wenn ausgewählte Dateien noch nicht im Beitrag sind |
-| Alternativtexte | jedes Bild hat einen (*x von y*) | **Ergänzen →** springt zu den Medien |
-| Ziele | Website oder soziales Netzwerk gewählt („nur intern“ ist erlaubt, wird aber genannt) | **Ziele →** springt zur Website-Auswahl |
+| Alternativtexte (nur mit Bildern) | jedes Bild hat einen (*x von y*) | **Ergänzen →** springt zu den Medien |
+| Ziele | Website oder soziales Netzwerk gewählt („nur intern“ ist erlaubt, wird aber genannt) | **Ziele →** springt zu „Wo soll der Beitrag erscheinen?“ |
 | Einreichen | – | **Zur Freigabe einreichen** öffnet die Prüfliste |
 
-Rot ist immer nur **eine** Hauptaktion: im Entwurf „Zur Freigabe einreichen“, bei ungespeicherten Änderungen „Neue Fassung speichern“ in der Leiste unten. „Gespeichert 14:32“ steht leise unter dem Titel.
+Rot ist immer nur **eine** Hauptaktion: im Entwurf „Zur Freigabe einreichen“, bei ungespeicherten Änderungen „Speichern“ in der Leiste unten. „Gespeichert 14:32“ steht leise unter dem Titel.
 
 ## Speichern
 
-Sobald etwas geändert ist, erscheint unten die Leiste **Ungespeicherte Änderungen · Verwerfen · Neue Fassung speichern** – am Desktop wie am Handy, ohne nach oben scrollen zu müssen. **Verwerfen** stellt die gespeicherte Fassung wieder her. Wer die Seite mit ungespeicherten Änderungen verlässt, wird vorher gefragt. Eingereicht werden kann nur eine gespeicherte Fassung.
+Sobald etwas geändert ist, erscheint unten die Leiste **Ungespeicherte Änderungen · Verwerfen · Speichern** – am Desktop wie am Handy, ohne nach oben scrollen zu müssen. **Verwerfen** stellt die gespeicherte Fassung wieder her. Wer die Seite mit ungespeicherten Änderungen verlässt, wird vorher gefragt. Eingereicht werden kann nur eine gespeicherte Fassung.
 
 ## Prüfliste vor dem Einreichen
 
@@ -49,7 +49,7 @@ Hinweise (gelb) blockieren nicht: **Trotzdem einreichen** geht, die Freigabe sie
 
 ## Vorschau je Netzwerk
 
-Die Karte **Vorschau** hat einen Reiter je gewähltem Ziel: **Website** (bzw. „Interne Ansicht“), dann jedes soziale Netzwerk und **Story**, wenn ein Netzwerk als Story gewählt ist. Jeder Reiter zeigt den Text, der **tatsächlich gesendet** wird – den eigenen Text für das Netzwerk oder Titel und Kurzfassung bzw. Text, gekürzt nach denselben Regeln wie beim Senden (Zeichenzählung des Netzwerks, „…“ am Ende, der Link zur Website zählt mit, sobald der Beitrag dort veröffentlicht ist). Darunter: Zeichenzahl, Hinweis auf eine Kürzung und **Eigenen Text … schreiben** (springt zum Feld unter „Soziale Netzwerke“). Die Story zeigt die erste Datei im Hochformat.
+Die Karte **Vorschau** hat einen Reiter je gewähltem Ziel: **Website** (bzw. „Interne Ansicht“), dann jedes soziale Netzwerk und **Story**, wenn ein Netzwerk als Story gewählt ist. Jeder Reiter zeigt den Text, der **tatsächlich gesendet** wird – den eigenen Text für das Netzwerk oder Titel und Kurzfassung bzw. Text, gekürzt nach denselben Regeln wie beim Senden (Zeichenzählung des Netzwerks, „…“ am Ende, der Link zur Website zählt mit, sobald der Beitrag dort veröffentlicht ist). Darunter: Zeichenzahl, Hinweis auf eine Kürzung und **Eigenen Text … schreiben** (öffnet „Eigene Texte je Netzwerk“ und springt zum Feld). Die Story zeigt die erste Datei im Hochformat.
 
 ## Abbrechen und löschen
 
@@ -66,7 +66,7 @@ Ein Beitrag lässt sich in jedem Schritt anhalten – im Kasten **Freigabe und V
 
 ## Fassungen
 
-Jedes Speichern mit geändertem Inhalt erzeugt eine neue, unveränderliche **Fassung** (Fassung 1, 2, 3 …). Eine Fassung umfasst Titel, Text, Kurzfassung, Medien in ihrer Reihenfolge, das Titelbild und den Website. Speichern ohne Änderung erzeugt keine neue Fassung.
+Jedes Speichern mit geändertem Inhalt erzeugt eine neue, unveränderliche **Fassung** (Fassung 1, 2, 3 …). Eine Fassung umfasst Titel, Text, Kurzfassung, Medien in ihrer Reihenfolge, das Titelbild und die Ziele. Speichern ohne Änderung erzeugt keine neue Fassung.
 
 Bearbeiten zwei Personen gleichzeitig, gewinnt nicht einfach die letzte: BlaulichtCMS meldet „Der Beitrag wurde inzwischen geändert“ und bittet um Neuladen.
 
@@ -81,9 +81,11 @@ Absätze durch eine Leerzeile trennen. Die Website übernimmt den Text als einfa
 - Mit den Pfeilen die Reihenfolge ändern, mit „Als Titelbild“ das Beitragsbild festlegen.
 - Veröffentlicht wird immer die geprüfte Fassung ohne Standortdaten.
 
-## Website
+## Wo soll der Beitrag erscheinen?
 
-„Nur intern“ oder eine gekoppelte Website. Auch eine Änderung der Website erzeugt eine neue Fassung und braucht eine neue Freigabe.
+Eine Karte für alle Ziele: oben die **Website** („Nicht auf einer Website“ oder eine gekoppelte), darunter die **sozialen Netzwerke** zum Ankreuzen. Ohne Auswahl bleibt der Beitrag intern. Noch nicht eingerichtete Netzwerke sind ausgeblendet, darunter steht nur ihre Anzahl.
+
+Soll der Text auf der Website oder in einem Netzwerk anders lauten, stehen die Felder dafür zugeklappt unter **Eigene Texte**. Leere Felder übernehmen den Text des Beitrags. Nach einer Freigabe braucht jede Änderung an Zielen oder eigenen Texten eine neue Freigabe.
 
 Weiter mit [Freigabe und Veröffentlichung](/hilfe/freigabe).
 
@@ -91,7 +93,7 @@ Weiter mit [Freigabe und Veröffentlichung](/hilfe/freigabe).
 
 Jedes Bild braucht einen **Alternativtext**: eine kurze Beschreibung für Menschen, die das Bild nicht sehen – Screenreader lesen ihn vor, und er erscheint, wenn ein Bild nicht lädt. BlaulichtCMS übergibt ihn an die Website (WordPress), Facebook, Instagram (Bildbeiträge), Threads, X (über die X-API), Mastodon und Bluesky. Storys, der WhatsApp-Kanal und X beim Teilen von Hand haben kein Feld dafür.
 
-- Im Beitrag unter **Medien** steht unter jedem Bild das Feld **Alternativtext**. Der Text ist **Teil der Fassung** – eine Änderung braucht eine neue Freigabe.
+- Im Beitrag unter **Bilder und Videos** steht unter jedem Bild das Feld **Alternativtext**. Der Text ist **Teil der Fassung** – eine Änderung braucht eine neue Freigabe.
 - In der **Medienverwaltung** (Details einer Datei) lässt sich ein Alternativtext hinterlegen; der Beitrag schlägt ihn vor. Steht dort noch keiner, übernimmt die Medienverwaltung beim Speichern den Text aus dem Beitrag – so lässt er sich wiederverwenden.
 - Fehlt ein Alternativtext, warnt die **Freigabe**. Unter **Einstellungen → Redaktion & Freigabe → Alternativtext ist Pflicht** lässt sich die Freigabe dann ganz sperren. Die Formatprüfung der sozialen Netzwerke nennt fehlende Texte ebenfalls.
 

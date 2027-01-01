@@ -7,7 +7,7 @@ import { MediaNav } from './MediaNav';
 import { Pager } from './gallery';
 import { Icon } from '../../components/ui/Icon';
 import { Dialog, useErrorToast } from '../../components/ui/overlays';
-import { FormProblems, useFormCheck } from '../../components/ui/form';
+import { FormProblems, MoreFields, useFormCheck } from '../../components/ui/form';
 import { useAuth } from '../../lib/auth';
 import { fmtDate, fmtRelative } from '../../lib/format';
 import { DEFAULT_VALIDITY, ValidityPicker, validityPayload, type Validity } from './UploadLinks';
@@ -63,17 +63,19 @@ export function NewCollectionDialog({ open, onClose, postId, defaultTitle, title
         <FieldWrap label="Titel" required htmlFor="c-title" error={check.error('c-title')}>
           <Input id="c-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="z. B. Sommerfest 2026" />
         </FieldWrap>
-        <FieldWrap label="Zweck" help="Erscheint auf der Upload-Seite und auf dem Aushang." htmlFor="c-purpose">
+        <FieldWrap label="Wofür werden die Fotos gesammelt? (optional)" help="Steht auf der Upload-Seite und auf dem Aushang." htmlFor="c-purpose">
           <Input id="c-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={300} placeholder="Fotos und Videos vom Sommerfest" />
-        </FieldWrap>
-        <FieldWrap label="Hinweis für Hochladende" htmlFor="c-note">
-          <Textarea id="c-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Bitte keine erkennbaren Personen ohne deren Einverständnis." />
-        </FieldWrap>
-        <FieldWrap label="Veranstaltungsdatum (optional)" htmlFor="c-date">
-          <Input id="c-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="max-w-[200px]" />
         </FieldWrap>
         {mayLinks && <Switch checked={createLink} onChange={setCreateLink} label="Upload-Link gleich erstellen" description="Personen ohne Konto können damit Fotos und Videos in diese Sammlung hochladen." />}
         {createLink && <ValidityPicker value={validity} onChange={setValidity} idPrefix="c" />}
+        <MoreFields hint="Hinweis für Hochladende, Datum der Veranstaltung">
+          <FieldWrap label="Hinweis für Hochladende" htmlFor="c-note">
+            <Textarea id="c-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Bitte keine erkennbaren Personen ohne deren Einverständnis." />
+          </FieldWrap>
+          <FieldWrap label="Veranstaltungsdatum (optional)" htmlFor="c-date">
+            <Input id="c-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="max-w-[200px]" />
+          </FieldWrap>
+        </MoreFields>
       </div>
     </Dialog>
   );
@@ -104,7 +106,7 @@ export default function Collections() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        subtitle="Sammlungen mit Fotos und Videos. Neue Uploads landen zuerst in der Prüfung."
+        subtitle="Fotos und Videos ansehen und für Beiträge auswählen."
         actions={
           can('media.collections') && (
             <Button variant="primary" icon="Plus" onClick={() => setCreate(true)}>

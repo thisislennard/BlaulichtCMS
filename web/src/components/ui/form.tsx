@@ -30,9 +30,11 @@ export interface FormCheck {
   attempt: number;
 }
 
-function focusField(id: string) {
+/** Feld ansteuern; liegt es in einem zugeklappten Bereich („Weitere Angaben“), wird dieser geöffnet. */
+export function focusField(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
   el.scrollIntoView?.({ block: 'center' });
   // Unsichtbare Dateifelder (FilePickButton) bzw. Gruppen: erstes bedienbares Element darin
   const target = el.matches('input[type=file].sr-only') ? (el.parentElement?.querySelector<HTMLElement>('button') ?? el) : el;
@@ -63,6 +65,26 @@ export function useFormCheck(problems: FormProblemMap): FormCheck {
     shown: attempt ? list : [],
     attempt,
   };
+}
+
+/**
+ * Seltene oder freiwillige Angaben zugeklappt (#294): `hint` nennt, was darin steht. Offen, sobald beim Öffnen des
+ * Formulars schon etwas eingetragen ist (`filled`). Pflichtfelder gehören nie hierher.
+ */
+export function MoreFields({ label = 'Weitere Angaben', hint, filled = false, children }: { label?: string; hint?: string; filled?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(filled);
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group border border-line rounded-card">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-2 px-3 py-2.5 max-md:min-h-tap text-sm rounded-card hover:bg-raised">
+        <Icon name="ChevronRight" size={15} className="shrink-0 text-fg-muted transition-transform group-open:rotate-90" />
+        <span className="min-w-0">
+          <span className="font-medium">{label}</span>
+          {hint && <span className="text-fg-muted"> – {hint}</span>}
+        </span>
+      </summary>
+      <div className="flex flex-col gap-4 px-3 pb-4 pt-2">{children}</div>
+    </details>
+  );
 }
 
 /** Zusammenfassung der fehlenden Angaben über dem Formular (wird beim Absenden angesagt). */

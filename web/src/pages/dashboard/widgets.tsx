@@ -287,7 +287,7 @@ export function WidgetBody({ id, d }: { id: string; d: any }) {
                   {p.title}
                 </Link>
                 <div className="text-meta text-fg-muted">
-                  <Rev n={p.number} /> · geändert {fmtRelative(p.updated_at)}
+                  geändert {fmtRelative(p.updated_at)}
                 </div>
               </div>
               <StatusBadge status={p.state} />
@@ -477,7 +477,7 @@ export function WidgetBody({ id, d }: { id: string; d: any }) {
 
 function FlowColumn({ title, count, hot, children }: { title: string; count: number; hot?: boolean; children?: ReactNode }) {
   return (
-    <div className="flex-1 min-w-[150px] flex flex-col gap-2">
+    <div className="flex-1 min-w-[136px] flex flex-col gap-2">
       <div className="flex items-baseline justify-between px-0.5 pb-1">
         <span className="text-sm font-semibold">{title}</span>
         <span className={cx('font-mono text-[20px] font-medium tabular', hot && count > 0 ? 'text-primary' : 'text-fg-muted')}>{count}</span>
@@ -540,7 +540,7 @@ function FlowBoard({ d }: { d: any }) {
         {d.media && (
           <FlowColumn title="Sichtung" count={d.media.unreviewed} hot={can('media.review')}>
             {d.media.unreviewed > 0 ? (
-              <FlowCard to="/medien" title={`${plural(d.media.unreviewed, 'Datei', 'Dateien')} offen`} meta={d.media.quarantine ? `${d.media.quarantine} in Prüfung` : 'geprüft, ohne Standort'} hot={can('media.review')} cta={can('media.review') ? 'Sichten' : undefined} />
+              <FlowCard to="/medien?sichtung=offen" title={`${plural(d.media.unreviewed, 'Datei', 'Dateien')} offen`} meta={d.media.quarantine ? `${d.media.quarantine} in Prüfung` : 'geprüft, ohne Standort'} hot={can('media.review')} cta={can('media.review') ? 'Sichten' : undefined} />
             ) : (
               <p className="m-0 px-0.5 text-meta text-fg-muted">Nichts zu sichten.</p>
             )}
@@ -553,7 +553,7 @@ function FlowBoard({ d }: { d: any }) {
                 key={`${i.kind}:${i.id}`}
                 to={i.link}
                 title={i.title}
-                meta={`${KIND_LABEL[i.kind]}${i.revision != null && i.kind !== 'incident' ? ` · F${i.revision}` : ''} · eingereicht ${fmtTime(i.submitted_at)}`}
+                meta={`${KIND_LABEL[i.kind]} · eingereicht ${fmtTime(i.submitted_at)}`}
                 sub={i.blocked ?? (i.submitted_by_name ? `von ${i.submitted_by_name}` : approvalDetail(i))}
                 hot={!i.blocked}
                 cta={i.blocked ? undefined : 'Prüfen'}
@@ -569,7 +569,7 @@ function FlowBoard({ d }: { d: any }) {
                 key={p.id}
                 to={`/beitraege/${p.id}`}
                 title={p.title}
-                meta={`F${p.number} · eingereicht ${fmtTime(p.submitted_at)}`}
+                meta={`eingereicht ${fmtTime(p.submitted_at)}`}
                 sub={p.submitted_by_name ? `von ${p.submitted_by_name}` : undefined}
                 hot={can('approval.post')}
                 cta={can('approval.post') ? 'Prüfen' : undefined}

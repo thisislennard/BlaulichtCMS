@@ -142,7 +142,7 @@ try {
     postId = ep.url().split('/').pop();
     await ep.locator('#e-body').fill('Am Samstag üben wir gemeinsam mit den Nachbarwehren.\n\nZuschauer sind willkommen.');
     // Speichern-Leiste (#262): verschwindet nach dem Speichern, oben steht dann leise „Gespeichert …“
-    await ep.locator('[data-save-bar]').getByRole('button', { name: 'Neue Fassung speichern' }).click();
+    await ep.locator('[data-save-bar]').getByRole('button', { name: 'Speichern' }).click();
     await ep.locator('[data-save-bar]').waitFor({ state: 'detached' });
     await ep.getByText(/Gespeichert \d/).first().waitFor();
     // Einreichen zeigt zuerst die Prüfliste (intern ohne Ziel: Hinweis, kein Hindernis)

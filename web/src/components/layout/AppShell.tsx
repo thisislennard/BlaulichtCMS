@@ -305,17 +305,22 @@ function UserMenu() {
   );
 }
 
-/** Statuszeile unter der Navigation: Brotkrumen links, Betriebszustand rechts (Monospace). */
+/**
+ * Statuszeile unter der Navigation: Brotkrumen links, Betriebszustand rechts (Monospace). Gemeldet wird nur, was zu
+ * beachten ist (#295): unterbrochene Live-Verbindung für alle, Dienste und Version nur mit „Systemstatus ansehen“. Am
+ * Handy steht der Titel schon im Seitenkopf – die Zeile erscheint dort nur bei einer Störung.
+ */
 function StatusStrip({ crumbs, title }: { crumbs: { label: string; to?: string }[]; title: string }) {
   const { status } = useCounts();
   const { me, can } = useAuth();
   const live = useLive();
+  const offline = live === 'reconnecting';
   const problems = status ? status.services.filter((s: any) => s.state !== 'ok').length : 0;
   const dot = (c: string) => <span aria-hidden="true" className={cx('w-[7px] h-[7px] rounded-full shrink-0', c)} />;
   return (
-    <div className="flex flex-wrap items-center gap-x-7 gap-y-2 px-4 md:px-8 py-2.5 border-b border-line font-mono text-[12px] tracking-[0.02em]">
+    <div className={cx('flex-wrap items-center gap-x-7 gap-y-2 px-4 md:px-8 py-2.5 border-b border-line font-mono text-[12px] tracking-[0.02em]', offline ? 'flex' : 'hidden md:flex')}>
       {/* Reine Navigation – die h1 steht im Seitenkopf (#267) */}
-      <nav aria-label="Brotkrumen" className="flex-1 min-w-0">
+      <nav aria-label="Brotkrumen" className="hidden md:block flex-1 min-w-0">
         <ol className="m-0 p-0 list-none flex items-center gap-1.5 min-w-0 uppercase">
           <li className="hidden sm:flex items-center">
             <Link to="/" className="!text-fg-muted hover:!text-fg">
@@ -351,14 +356,16 @@ function StatusStrip({ crumbs, title }: { crumbs: { label: string; to?: string }
           {problems ? `${problems} ${problems === 1 ? 'Hinweis' : 'Hinweise'}` : 'alle laufen'}
         </Link>
       )}
-      {live !== 'off' && (
-        <span role="status" className="inline-flex items-center gap-2 whitespace-nowrap">
-          {dot(live === 'live' ? 'bg-ok' : 'bg-warn bc-pulse')}
-          <span className="text-fg-muted">LIVE</span>
-          {live === 'live' ? 'verbunden' : live === 'reconnecting' ? 'unterbrochen' : 'verbinde …'}
-        </span>
-      )}
-      {me?.version && <span className="hidden lg:inline text-fg-muted whitespace-nowrap">v{me.version}</span>}
+      {/* immer im Dokument, damit Screenreader die Unterbrechung ansagen */}
+      <span role="status" className="inline-flex items-center gap-2 whitespace-nowrap empty:hidden">
+        {offline && (
+          <>
+            {dot('bg-warn bc-pulse')}
+            Verbindung unterbrochen – wird wiederhergestellt
+          </>
+        )}
+      </span>
+      {me?.version && can('system.status') && <span className="hidden lg:inline text-fg-muted whitespace-nowrap">v{me.version}</span>}
     </div>
   );
 }

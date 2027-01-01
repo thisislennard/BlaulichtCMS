@@ -8,12 +8,12 @@ import { ShareActions } from '../../components/share';
 import { Badge, Button, Card, cx, ErrorBox, FieldWrap, Input, LinkButton, MetaLine, Notice, PageHeader, Rev, Select, SkeletonRows, StatusBadge, Textarea } from '../../components/ui/core';
 import { Icon } from '../../components/ui/Icon';
 import { Dialog, useConfirm, useErrorToast, useToast } from '../../components/ui/overlays';
-import { FormProblems, SaveBar, useFormCheck } from '../../components/ui/form';
+import { focusField, FormProblems, MoreFields, SaveBar, useFormCheck } from '../../components/ui/form';
 import { useAuth } from '../../lib/auth';
 import { fmtDateTime, fmtRelative, fmtTime, fromLocalInput, plural, toLocalInput } from '../../lib/format';
 import { SOCIAL_LABEL } from '../../lib/social';
 import { KIND_LABEL } from './Posts';
-import { cleanFormats, SocialStatusCard, SocialTargetsCard, useSocialTargets } from './SocialPanel';
+import { cleanFormats, SocialStatusCard, SocialTargetsFields, useSocialTargets } from './SocialPanel';
 import { draftSteps, NextStepCard, type Step } from './NextStep';
 import { SubmitDialog, usePostChecklist, type CheckSection } from './SubmitCheck';
 import { NetworkPreview } from './NetworkPreview';
@@ -156,7 +156,7 @@ export function MediaPicker({ collections, chosen, initial, onClose, onAdd }: { 
 function MediaHint({ collections, chosen, canReview, canPick, onPick }: { collections: PostDetail['collections']; chosen: string[]; canReview: boolean; canPick: boolean; onPick: (collectionId: string) => void }) {
   const pending = collections.filter((c) => (c.pending_count ?? 0) > 0);
   const ready = collections.map((c) => ({ c, n: (c.selected_ids ?? []).filter((x) => !chosen.includes(x)).length })).filter((e) => e.n > 0);
-  if (!pending.length && !ready.length) return <p className="m-0 text-sm text-fg-muted">Noch keine Medien. Über „Fotos sammeln“ einen Upload-Link erzeugen, sichten und ausgewählte Dateien hier übernehmen.</p>;
+  if (!pending.length && !ready.length) return <p className="m-0 text-sm text-fg-muted">Noch keine Bilder. „Medien übernehmen“ holt Dateien aus einer Sammlung; „Fotos sammeln“ erstellt einen Link, über den andere Fotos hochladen.</p>;
   return (
     <ul className="m-0 p-0 list-none flex flex-col gap-2 text-sm">
       {pending.map((c) => (
@@ -301,7 +301,7 @@ function PostEditorInner({ id }: { id: string }) {
         mediaAlt: cleanAlt(Object.fromEntries(rest.mediaIds.filter((x) => mediaCache[x]?.kind === 'image').map((x) => [x, mediaAlt[x] ?? mediaCache[x]?.alt_text ?? ''])), rest.mediaIds),
         publishAt: publishAt ? fromLocalInput(publishAt) : null,
       });
-      if (res.changed) toast({ tone: 'success', title: `Fassung ${res.number} gespeichert`, text: res.approvalInvalidated ? 'Die bisherige Freigabe gilt nicht für die neue Fassung.' : undefined });
+      if (res.changed) toast({ tone: 'success', title: 'Gespeichert', text: res.approvalInvalidated ? 'Der Beitrag wurde geändert und muss erneut freigegeben werden.' : undefined });
       await refresh();
       setSavedAt(Date.now());
     } catch (e) {
@@ -322,11 +322,11 @@ function PostEditorInner({ id }: { id: string }) {
   };
   /** In einen Abschnitt springen (Anker) und das erste Feld fokussieren (#262). */
   const go = (section: string, fieldId?: string) => {
+    if (fieldId) return focusField(fieldId);
     const el = document.getElementById(section);
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const field = (fieldId ? document.getElementById(fieldId) : el.querySelector<HTMLElement>('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])')) as HTMLElement | null;
-    field?.focus({ preventScroll: true });
+    el.querySelector<HTMLElement>('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
   const goFix = (s: CheckSection) => go(s);
   const siteName = (sites.data ?? []).find((x) => x.id === draft.siteId)?.name ?? (draft.siteId ? 'Website' : null);
@@ -350,7 +350,7 @@ function PostEditorInner({ id }: { id: string }) {
       return editable && can('media.view') ? <Button size="sm" onClick={() => setPicker({ collection: cid })}>Übernehmen →</Button> : null;
     }
     const sec = st.target.section;
-    return editable ? <Button size="sm" variant="ghost" onClick={() => go(sec)}>{st.key === 'ziele' ? 'Ziele →' : st.key === 'alt' ? 'Ergänzen →' : st.key === 'text' ? 'Zum Text →' : 'Zu den Medien →'}</Button> : null;
+    return editable ? <Button size="sm" variant="ghost" onClick={() => go(sec)}>{st.key === 'ziele' ? 'Auswählen →' : st.key === 'alt' ? 'Ergänzen →' : st.key === 'text' ? 'Zum Text →' : 'Zu den Medien →'}</Button> : null;
   };
   const nextStep = steps.find((x) => x.state === 'todo');
   // Link zur Website wie beim Senden: letzte erfolgreiche Veröffentlichung mit https-Adresse
@@ -373,7 +373,6 @@ function PostEditorInner({ id }: { id: string }) {
         subtitle={
           <MetaLine lead={<StatusBadge status={d!.state} />}>
             <span>{KIND_LABEL[d!.post.kind]}</span>
-            <Rev n={r.number} />
             {/* Zustand statt rotem Knopf (#262): leise „Gespeichert 14:32“ bzw. „Ungespeicherte Änderungen“ */}
             {editable && dirty ? (
               <span className="inline-flex items-center gap-1.5">
@@ -435,13 +434,20 @@ function PostEditorInner({ id }: { id: string }) {
       <div className="lg:hidden flex items-center gap-2 flex-wrap px-3 py-2 rounded-card border border-line bg-card text-sm">
         <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-fg-muted">Nächster Schritt</span>
         <span className="flex-1 min-w-[140px] font-medium">
-          {editable && dirty ? 'Neue Fassung speichern' : isDraft ? (nextStep ? `${nextStep.label}: ${nextStep.detail ?? ''}` : 'Zur Freigabe einreichen') : <StatusBadge status={d!.state} />}
+          {editable && dirty ? 'Änderungen speichern' : isDraft ? (nextStep ? `${nextStep.label}: ${nextStep.detail ?? ''}` : 'Zur Freigabe einreichen') : <StatusBadge status={d!.state} />}
         </span>
-        {!(editable && dirty) && (
-          <Button size="sm" iconRight="ArrowDown" onClick={() => go('status')}>
-            {isDraft ? 'Zum Schritt' : 'Status'}
-          </Button>
-        )}
+        {/* Direkt zur Aufgabe statt erst zur Karte mit den Schritten (#291) */}
+        {!(editable && dirty) &&
+          ((isDraft && nextStep && stepAction(nextStep)) ||
+            (d!.state === 'draft' && !nextStep && canSubmit ? (
+              <Button size="sm" icon="Send" onClick={() => setSubmitting('first')}>
+                Einreichen
+              </Button>
+            ) : (
+              <Button size="sm" iconRight="ArrowDown" onClick={() => go('status')}>
+                {isDraft ? 'Zum Schritt' : 'Status'}
+              </Button>
+            )))}
       </div>
       {stale && (
         <Notice tone="warning">
@@ -471,7 +477,7 @@ function PostEditorInner({ id }: { id: string }) {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
         <div className="flex flex-col gap-5 min-w-0">
-          <Card id="text" title="Text">
+          <Card id="text" title="Titel und Text">
             <div className="flex flex-col gap-4">
               <FieldWrap label="Titel" required htmlFor="e-title">
                 <Input id="e-title" value={draft.title} disabled={!editable} onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={200} />
@@ -480,7 +486,7 @@ function PostEditorInner({ id }: { id: string }) {
                 <Textarea id="e-body" rows={12} value={draft.body} disabled={!editable} onChange={(e) => setDraft({ ...draft, body: e.target.value })} maxLength={50000} />
               </FieldWrap>
               <ReadabilityPanel text={draft.body} />
-              <FieldWrap label="Kurzfassung (optional)" htmlFor="e-excerpt">
+              <FieldWrap label="Kurzfassung (optional)" help="Ein bis zwei Sätze, z. B. für soziale Netzwerke." htmlFor="e-excerpt">
                 <Textarea id="e-excerpt" rows={2} value={draft.excerpt} disabled={!editable} onChange={(e) => setDraft({ ...draft, excerpt: e.target.value })} maxLength={1000} />
               </FieldWrap>
               <FieldWrap label="Art" htmlFor="e-kind">
@@ -497,8 +503,8 @@ function PostEditorInner({ id }: { id: string }) {
 
           <Card
             id="medien"
-            title="Medien"
-            subtitle="Öffentlich verwendet wird eine geprüfte Fassung ohne Standortdaten."
+            title="Bilder und Videos"
+            subtitle="Standortdaten werden vor dem Veröffentlichen automatisch entfernt."
             action={
               editable &&
               (can('media.view') || can('templates.use')) && (
@@ -596,46 +602,48 @@ function PostEditorInner({ id }: { id: string }) {
             )}
           </Card>
 
-          <Card id="website" title="Website">
-            <FieldWrap label="Veröffentlichen auf" help="Ohne Website bleibt der Beitrag intern. Eine Änderung der Website verlangt eine neue Freigabe." htmlFor="e-site">
-              <Select id="e-site" value={draft.siteId ?? ''} disabled={!editable} onChange={(e) => setDraft({ ...draft, siteId: e.target.value || null, wp: { ...draft.wp, categories: [] } })}>
-                <option value="">Nur intern (keine Veröffentlichung)</option>
-                {/* Ohne „Websites ansehen“ fehlt die Liste – die gespeicherte Website trotzdem zeigen */}
-                {!can('channel.view') && draft.siteId && <option value={draft.siteId}>WordPress</option>}
-                {activeSites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    WordPress: {s.name}
-                  </option>
-                ))}
-              </Select>
-            </FieldWrap>
-            {sites.data && activeSites.length === 0 && <p className="m-0 mt-2 text-sm text-fg-muted">Noch keine Website gekoppelt. {can('channel.sites') && <Link to="/verbindungen/websites">Website koppeln</Link>}</p>}
-            {draft.siteId && (
-              <div className="flex flex-col gap-4 mt-4">
-                <FieldWrap label="Termin (optional)" help="Leer = sofort nach dem Veröffentlichen. Der Termin ist Teil der freigegebenen Fassung." htmlFor="e-at">
-                  <Input id="e-at" type="datetime-local" value={draft.publishAt} disabled={!editable} onChange={(e) => setDraft({ ...draft, publishAt: e.target.value })} className="max-w-[260px]" />
+          {/* Eine Frage, ein Abschnitt (#291): Website und soziale Netzwerke; die Anker bleiben für Prüfliste und Schritte */}
+          <Card title="Wo soll der Beitrag erscheinen?" subtitle="Ohne Auswahl bleibt der Beitrag intern. Nach einer Freigabe braucht eine andere Auswahl eine neue Freigabe.">
+            <div className="flex flex-col gap-5">
+              <div id="website">
+                <FieldWrap label="Website" htmlFor="e-site">
+                  <Select id="e-site" value={draft.siteId ?? ''} disabled={!editable} onChange={(e) => setDraft({ ...draft, siteId: e.target.value || null, wp: { ...draft.wp, categories: [] } })}>
+                    <option value="">Nicht auf einer Website</option>
+                    {/* Ohne „Websites ansehen“ fehlt die Liste – die gespeicherte Website trotzdem zeigen */}
+                    {!can('channel.view') && draft.siteId && <option value={draft.siteId}>WordPress</option>}
+                    {activeSites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
                 </FieldWrap>
-                <WpCategoryPicker categories={(sites.data ?? []).find((s) => s.id === draft.siteId)?.report?.categories} value={draft.wp.categories} disabled={!editable} onChange={(categories) => setDraft({ ...draft, wp: { ...draft.wp, categories } })} help="Ohne Auswahl gilt die Standardkategorie der Website. Die Kategorie ist Teil der freigegebenen Fassung." />
-                <details className="border border-line rounded-card p-3" open={!!(draft.wp.title || draft.wp.body || draft.wp.excerpt)}>
-                  <summary className="cursor-pointer font-medium text-sm">Eigener Text für die Website (optional)</summary>
-                  <div className="flex flex-col gap-3 mt-3">
-                    <p className="m-0 text-meta text-fg-muted">Leere Felder übernehmen den Grundtext.</p>
-                    <FieldWrap label="Titel auf der Website" htmlFor="wp-title">
-                      <Input id="wp-title" value={draft.wp.title} disabled={!editable} placeholder={draft.title} onChange={(e) => setDraft({ ...draft, wp: { ...draft.wp, title: e.target.value } })} maxLength={200} />
+                {sites.data && activeSites.length === 0 && <p className="m-0 mt-2 text-sm text-fg-muted">Noch keine Website gekoppelt. {can('channel.sites') && <Link to="/verbindungen/websites">Website koppeln</Link>}</p>}
+                {draft.siteId && (
+                  <div className="flex flex-col gap-4 mt-4">
+                    <FieldWrap label="Termin (optional)" help="Leer = sofort nach dem Veröffentlichen. Der Termin ist Teil der freigegebenen Fassung." htmlFor="e-at">
+                      <Input id="e-at" type="datetime-local" value={draft.publishAt} disabled={!editable} onChange={(e) => setDraft({ ...draft, publishAt: e.target.value })} className="max-w-[260px]" />
                     </FieldWrap>
-                    <FieldWrap label="Text auf der Website" htmlFor="wp-body">
-                      <Textarea id="wp-body" rows={6} value={draft.wp.body} disabled={!editable} onChange={(e) => setDraft({ ...draft, wp: { ...draft.wp, body: e.target.value } })} maxLength={50000} />
-                    </FieldWrap>
-                    <FieldWrap label="Kurzfassung auf der Website" htmlFor="wp-excerpt">
-                      <Textarea id="wp-excerpt" rows={2} value={draft.wp.excerpt} disabled={!editable} onChange={(e) => setDraft({ ...draft, wp: { ...draft.wp, excerpt: e.target.value } })} maxLength={1000} />
-                    </FieldWrap>
+                    <WpCategoryPicker categories={(sites.data ?? []).find((s) => s.id === draft.siteId)?.report?.categories} value={draft.wp.categories} disabled={!editable} onChange={(categories) => setDraft({ ...draft, wp: { ...draft.wp, categories } })} help="Ohne Auswahl gilt die Standardkategorie der Website. Die Kategorie ist Teil der freigegebenen Fassung." />
+                    <MoreFields label="Eigener Text für die Website" hint="nur wenn er dort anders lauten soll" filled={!!(draft.wp.title || draft.wp.body || draft.wp.excerpt)}>
+                        <p className="m-0 text-meta text-fg-muted">Leere Felder übernehmen den Grundtext.</p>
+                        <FieldWrap label="Titel auf der Website" htmlFor="wp-title">
+                          <Input id="wp-title" value={draft.wp.title} disabled={!editable} placeholder={draft.title} onChange={(e) => setDraft({ ...draft, wp: { ...draft.wp, title: e.target.value } })} maxLength={200} />
+                        </FieldWrap>
+                        <FieldWrap label="Text auf der Website" htmlFor="wp-body">
+                          <Textarea id="wp-body" rows={6} value={draft.wp.body} disabled={!editable} onChange={(e) => setDraft({ ...draft, wp: { ...draft.wp, body: e.target.value } })} maxLength={50000} />
+                        </FieldWrap>
+                        <FieldWrap label="Kurzfassung auf der Website" htmlFor="wp-excerpt">
+                          <Textarea id="wp-excerpt" rows={2} value={draft.wp.excerpt} disabled={!editable} onChange={(e) => setDraft({ ...draft, wp: { ...draft.wp, excerpt: e.target.value } })} maxLength={1000} />
+                        </FieldWrap>
+                    </MoreFields>
                   </div>
-                </details>
+                )}
               </div>
-            )}
+              <SocialTargetsFields draft={{ social: draft.social, formats: draft.formats, fb: draft.fb, ig: draft.ig, th: draft.th, xt: draft.xt, wa: draft.wa, md: draft.md, mdCw: draft.mdCw, bs: draft.bs }} editable={editable} onChange={(x) => setDraft({ ...draft, ...x })} />
+            </div>
           </Card>
 
-          <SocialTargetsCard draft={{ social: draft.social, formats: draft.formats, fb: draft.fb, ig: draft.ig, th: draft.th, xt: draft.xt, wa: draft.wa, md: draft.md, mdCw: draft.mdCw, bs: draft.bs }} editable={editable} onChange={(x) => setDraft({ ...draft, ...x })} />
 
           <NetworkPreview
             input={{
@@ -658,7 +666,6 @@ function PostEditorInner({ id }: { id: string }) {
             <NextStepCard
               id="status"
               state={d!.state}
-              revision={r.number}
               steps={steps}
               actionFor={stepAction}
               notice={
@@ -699,12 +706,11 @@ function PostEditorInner({ id }: { id: string }) {
             <div className="flex flex-col gap-3 text-sm">
               <div className="flex items-center gap-2">
                 <StatusBadge status={d!.state} />
-                <Rev n={r.number} className="text-fg-muted" />
               </div>
               {dirty && <Notice>Erst speichern – Freigaben beziehen sich immer auf eine gespeicherte Fassung.</Notice>}
               {d!.state === 'in_review' && (
                 <>
-                  <p className="m-0 text-fg-muted">Eingereicht {fmtRelative(r.submitted_at)}.</p>
+                  <p className="m-0 text-fg-muted">Eingereicht {fmtRelative(r.submitted_at)}</p>
                   {can('post.submit') && !dirty && (
                     <Button size="sm" variant="ghost" icon="Undo2" onClick={() => act(() => post(`/posts/${id}/withdraw`), 'Einreichung zurückgezogen – wieder Entwurf')}>
                       Einreichung zurückziehen
@@ -733,7 +739,7 @@ function PostEditorInner({ id }: { id: string }) {
                   {d!.approval.note && <div>„{d!.approval.note}“</div>}
                 </div>
               )}
-              {d!.state === 'approved' && !r.site_id && !(r.social_targets ?? []).length && <Notice tone="success">Intern freigegeben. Für eine Veröffentlichung einen Website wählen und erneut freigeben lassen.</Notice>}
+              {d!.state === 'approved' && !r.site_id && !(r.social_targets ?? []).length && <Notice tone="success">Intern freigegeben. Zum Veröffentlichen ein Ziel wählen, speichern und erneut freigeben lassen.</Notice>}
               {websitePublishVisible && (
                 <Button variant="primary" icon="Globe" onClick={() => act(() => post(`/posts/${id}/publish`, { revision: r.number, contentHash: r.content_hash }), 'Veröffentlichung beauftragt')}>
                   Auf {site?.name ?? 'Website'} veröffentlichen
@@ -771,10 +777,8 @@ function PostEditorInner({ id }: { id: string }) {
           {/* Höchstens eine rote Hauptaktion (#262): neben „Auf Website veröffentlichen“ ist das Netzwerk-Veröffentlichen sekundär */}
           <SocialStatusCard postId={id} revision={r.number} hash={r.content_hash} approved={!!d!.approval} targets={r.social_targets ?? []} items={d!.social ?? []} dirty={dirty} onChanged={refresh} primary={!websitePublishVisible} />
 
+          {d!.publications.length > 0 && (
           <Card title="Veröffentlichungen">
-            {d!.publications.length === 0 ? (
-              <p className="m-0 text-sm text-fg-muted">Noch keine.</p>
-            ) : (
               <ul className="m-0 p-0 list-none flex flex-col gap-3 text-sm">
                 {d!.publications.map((p) => (
                   <li key={p.id} className="flex flex-col gap-1">
@@ -819,8 +823,8 @@ function PostEditorInner({ id }: { id: string }) {
                   </li>
                 ))}
               </ul>
-            )}
           </Card>
+          )}
 
           {d!.collections.length > 0 && (
             <Card title="Sammlungen">
@@ -857,7 +861,7 @@ function PostEditorInner({ id }: { id: string }) {
             </Card>
           )}
 
-          <Card title="Fassungen">
+          <Card title="Fassungen" subtitle="Jedes Speichern hält einen neuen Stand fest.">
             <ol className="m-0 p-0 list-none flex flex-col gap-2 text-sm">
               {d!.revisions.map((v) => (
                 <li key={v.id} className="flex items-start gap-2">
@@ -932,7 +936,6 @@ function PostEditorInner({ id }: { id: string }) {
           onSave={save}
           onDiscard={() => base && (setDraft(fromRev(base)), setStale(false))}
           savedAt={savedAt}
-          saveLabel="Neue Fassung speichern"
           problems={draft.title.trim().length < 2 ? [{ id: 'e-title', message: 'Bitte einen Titel mit mindestens zwei Zeichen angeben.' }] : []}
           guardText="Der Beitrag hat ungespeicherte Änderungen. Beim Verlassen gehen sie verloren."
         />

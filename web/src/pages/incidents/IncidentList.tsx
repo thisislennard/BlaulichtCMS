@@ -8,7 +8,7 @@ import { FilterEmpty, ListToolbar, ResponsiveTable } from '../../components/ui/l
 import { Icon } from '../../components/ui/Icon';
 import { HelpTip } from '../../components/ui/HelpTip';
 import { Dialog, Menu, useConfirm, useErrorToast, useToast } from '../../components/ui/overlays';
-import { FormProblems, useFormCheck } from '../../components/ui/form';
+import { FormProblems, MoreFields, useFormCheck } from '../../components/ui/form';
 import { KeywordMeaning } from '../../components/KeywordMeaning';
 import { useAuth } from '../../lib/auth';
 import { useLinkedItem } from '../../lib/linked-item';
@@ -170,17 +170,8 @@ function EntryDialog({ entry, cfg, onClose }: { entry: Entry | null; cfg: Config
           <FieldWrap label="Alarmzeit" required htmlFor="i-at" className="sm:col-span-2" error={check.error('i-at')}>
             <Input id="i-at" type="datetime-local" value={v.alarmAt} onChange={(e) => set({ alarmAt: e.target.value })} />
           </FieldWrap>
-          <FieldWrap label="Lfd. Nr." htmlFor="i-nr" help="Leer = nach Alarmzeit gezählt">
-            <Input id="i-nr" type="number" min={1} max={99999} value={v.number} onChange={(e) => set({ number: e.target.value })} />
-          </FieldWrap>
           <FieldWrap label="Stichwort" htmlFor="i-kw" help={<KeywordMeaning code={v.keyword} />}>
             <Input id="i-kw" value={v.keyword} onChange={(e) => set({ keyword: e.target.value })} maxLength={60} placeholder="z. B. F 2" />
-          </FieldWrap>
-          <FieldWrap label="Bedeutung" htmlFor="i-kwl" help="Leer = aus dem Stichwortverzeichnis">
-            <Input id="i-kwl" value={v.keywordLabel} onChange={(e) => set({ keywordLabel: e.target.value })} maxLength={200} />
-          </FieldWrap>
-          <FieldWrap label="Kategorie" htmlFor="i-cat" help="Leer = aus dem Stichwortverzeichnis (z. B. Brand)">
-            <Input id="i-cat" value={v.category} onChange={(e) => set({ category: e.target.value })} maxLength={60} />
           </FieldWrap>
         </div>
         <FieldWrap label="Einsatzmeldung" required htmlFor="i-title" error={check.error('i-title')}>
@@ -222,13 +213,6 @@ function EntryDialog({ entry, cfg, onClose }: { entry: Entry | null; cfg: Config
         <FieldWrap label="Kurzbericht (optional)" htmlFor="i-report">
           <Textarea id="i-report" rows={4} value={v.report} onChange={(e) => set({ report: e.target.value })} maxLength={5000} />
         </FieldWrap>
-        <FieldWrap label="Weiterführender Bericht (optional)" htmlFor="i-link" help="Adresse eines ausführlichen Beitrags, z. B. auf der eigenen Website.">
-          <Input id="i-link" type="url" value={v.linkUrl} onChange={(e) => set({ linkUrl: e.target.value })} placeholder="https://" />
-        </FieldWrap>
-        <div className="flex flex-wrap gap-6">
-          <Switch checked={v.featured} onChange={(x) => set({ featured: x })} label="Besonderer Einsatz" description="Hervorgehoben; auf der Website auch einzeln auflistbar." />
-          <Switch checked={v.falseAlarm} onChange={(x) => set({ falseAlarm: x })} label="Fehlalarm" />
-        </div>
         <FieldWrap
           label="Bilder (optional)"
           help="Öffentliche Fassung ohne Standortdaten; das erste Bild ist das Vorschaubild."
@@ -259,6 +243,26 @@ function EntryDialog({ entry, cfg, onClose }: { entry: Entry | null; cfg: Config
             </ul>
           )}
         </FieldWrap>
+        <MoreFields hint="laufende Nummer, Bedeutung, Kategorie, Link, Hervorhebung" filled={!!(entry && (entry.number || entry.link_url || entry.featured || entry.false_alarm))}>
+          <div className="grid sm:grid-cols-3 gap-4">
+            <FieldWrap label="Laufende Nummer" htmlFor="i-nr" help="Leer = wird nach Alarmzeit gezählt">
+              <Input id="i-nr" type="number" min={1} max={99999} value={v.number} onChange={(e) => set({ number: e.target.value })} />
+            </FieldWrap>
+            <FieldWrap label="Bedeutung" htmlFor="i-kwl" help="Leer = aus dem Stichwortverzeichnis">
+              <Input id="i-kwl" value={v.keywordLabel} onChange={(e) => set({ keywordLabel: e.target.value })} maxLength={200} />
+            </FieldWrap>
+            <FieldWrap label="Kategorie" htmlFor="i-cat" help="Leer = aus dem Stichwortverzeichnis (z. B. Brand)">
+              <Input id="i-cat" value={v.category} onChange={(e) => set({ category: e.target.value })} maxLength={60} />
+            </FieldWrap>
+          </div>
+          <FieldWrap label="Weiterführender Bericht (optional)" htmlFor="i-link" help="Adresse eines ausführlichen Beitrags, z. B. auf der eigenen Website.">
+            <Input id="i-link" type="url" value={v.linkUrl} onChange={(e) => set({ linkUrl: e.target.value })} placeholder="https://" />
+          </FieldWrap>
+          <div className="flex flex-wrap gap-6">
+            <Switch checked={v.featured} onChange={(x) => set({ featured: x })} label="Besonderer Einsatz" description="Hervorgehoben; auf der Website auch einzeln auflistbar." />
+            <Switch checked={v.falseAlarm} onChange={(x) => set({ falseAlarm: x })} label="Fehlalarm" />
+          </div>
+        </MoreFields>
       </div>
       {picker && (
         <MediaPicker
