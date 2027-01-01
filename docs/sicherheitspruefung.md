@@ -113,7 +113,7 @@ Code-Review von Server, Oberfläche, Bridge, Skripten und Abhängigkeiten. Die F
 **Bewusst so belassen:** „Sitzungen beenden“ und Umbenennen gehen auch bei Konten mit mehr Rechten. Beides verschafft
 keine Rechte, und bei Verdacht auf eine übernommene Sitzung soll das Abmelden sofort möglich sein.
 
-### Nachprüfung Januar 2027
+### Nachprüfung Januar 2027 (umgesetzt in 0.12.0)
 
 Erneuter Durchgang durch Freigaben, Rechte, Schnittstellen, Versandwege, Löschfristen und Abhängigkeiten. Die Funde stehen
 in #296 bis #304, belegt durch `server/test/nachpruefung.test.ts`:

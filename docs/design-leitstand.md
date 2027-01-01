@@ -109,7 +109,7 @@ Abschnittslabel-Muster (z. B. im Dashboard):
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │  ▣ Beiträge   ▢ Medien   ▢ Kalender   ▢ Einsatzliste   ▢ Banner   ▢ Designvorlagen …       │  Unternavigation (48 px)
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│ BLAULICHTCMS / REDAKTION / BEITRÄGE                         ● DIENSTE alle laufen  v0.11.0 │  Statuszeile (Mono)
+│ BLAULICHTCMS / REDAKTION / BEITRÄGE                         ● DIENSTE alle laufen  v0.12.0 │  Statuszeile (Mono)
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │  Beiträge (?)                                                     [Sekundär] [Primär]     │  Seitenkopf: h1 + Hilfe
 │  …                                                                                       │
