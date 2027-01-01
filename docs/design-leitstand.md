@@ -109,7 +109,7 @@ Abschnittslabel-Muster (z. B. im Dashboard):
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │  ▣ Beiträge   ▢ Medien   ▢ Kalender   ▢ Einsatzliste   ▢ Banner   ▢ Designvorlagen …       │  Unternavigation (48 px)
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│ BLAULICHTCMS / REDAKTION / BEITRÄGE                         ● DIENSTE alle laufen  ● LIVE │  Statuszeile (Mono)
+│ BLAULICHTCMS / REDAKTION / BEITRÄGE                         ● DIENSTE alle laufen  v0.11.0 │  Statuszeile (Mono)
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │  Beiträge (?)                                                     [Sekundär] [Primär]     │  Seitenkopf: h1 + Hilfe
 │  …                                                                                       │
@@ -161,7 +161,8 @@ mit passenden Rechten sichtbar. Höchstens **6 Bereiche** mit je höchstens **7 
   Liste), Einstellungen (`config/settingsIndex.ts`) und Hilfe (Volltext, erst beim Suchen geladen). Neue Module mit
   Inhalten tragen sich in `SOURCES` ein, neue Einstellungen in den Index.
 - **Statuszeile:** Brotkrumen als reine Navigation (`<ol>`, letzter Eintrag `aria-current="page"`) links,
-  Betriebszustand rechts.
+  Betriebszustand und Version rechts (nur mit `system.status`). Die Live-Verbindung meldet sich nur, wenn sie
+  unterbrochen ist; am Handy erscheint die Zeile nur dann (#295).
 - **Seitenkopf (`PageHeader`):** die einzige `<h1>` der Seite, rechts daneben das „?“ mit Kurzbeschreibung und Link ins
   Hilfe-Kapitel (aus `help` des Menüpunkts; `PageHeader help="kapitel#anker"` für einen anderen Abschnitt). Darunter
   folgen Abschnitte mit `<h2>` (`Card`) – keine Ebene überspringen.
@@ -205,7 +206,8 @@ mit passenden Rechten sichtbar. Höchstens **6 Bereiche** mit je höchstens **7 
 | Ansichtsschalter | `SegmentedControl` (aktiv `bg-raised`), auch für reine Symbole (Kacheln/Liste). |
 | Schrittleiste (Warnentwurf, Verbindung, geführter Workflow) | Nummern neutral (`bg-raised`), aktiver Schritt `bg-raised` + fett + rot umrandete Nummer; erledigt grün mit Haken. |
 | `FilePickButton` | Dateiauswahl als Knopf mit Dateiname/Vorschau und „Entfernen“ – nie das native Dateifeld zeigen; `id` für `FieldWrap htmlFor`. |
-| `Rev` | Fassungsnummer als `F2` in Mono, ausgeschrieben im Tooltip. In ganzen Sätzen bleibt „Fassung 2“. Nie neben Einsatzstichwörtern (Einsatzliste): dort „Fassung 2“, weil `F1` wie das Stichwort „F 1“ gelesen wird. |
+| `Rev` | Fassungsnummer als `F2` in Mono, ausgeschrieben im Tooltip. In ganzen Sätzen bleibt „Fassung 2“. Nur dort, wo Fassungen unterschieden werden (Verlauf, Freigabe), nicht in Beitragsliste, Dashboard und Seitenkopf des Beitrags (#291). Nie neben Einsatzstichwörtern (Einsatzliste): dort „Fassung 2“, weil `F1` wie das Stichwort „F 1“ gelesen wird. |
+| `MoreFields` | Seltene, freiwillige Felder zugeklappt am Ende des Formulars (#294): „Weitere Angaben – Link, Darstellung, Reihenfolge“. Der Hinweis nennt, was darin steckt; offen, sobald etwas ausgefüllt ist. Pflichtfelder nie darin. |
 | `Notice` | Standard `info` ist neutral (`bg-raised`). Gelb/Rot/Grün nur für Warnung, Fehler, Erfolg. |
 | `Avatar` | Neutral. `strong` (dunkel gefüllt) nur für das eigene Konto in der Kopfzeile. |
 | Aktive Navigation | Reiter: rote 2-px-Linie. Unternavigation, Schublade, Einstellungs- und Hilfe-Navigation: `bg-raised` + fett + rotes Symbol. |

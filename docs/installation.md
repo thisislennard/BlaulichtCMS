@@ -141,7 +141,7 @@ Ein Durchlauf in etwa zehn Minuten:
 2. **Beitrag:** *Redaktion → Beiträge → Neuer Beitrag*.
 3. **Sammeln:** Im Beitrag *Fotos sammeln*, QR-Code anzeigen, mit einem zweiten Handy scannen und ein Foto hochladen.
 4. **Sichten:** *Redaktion → Medien → Sammlung → sichten*, dann **Auswählen**.
-5. **Schreiben:** Text eingeben, *Medien übernehmen*, **Neue Fassung speichern**, **Zur Freigabe einreichen**.
+5. **Schreiben:** Text eingeben, *Medien übernehmen*, **Speichern**, **Zur Freigabe einreichen**.
 6. **Freigeben:** Eine berechtigte Person gibt frei. Ohne Website ist der Beitrag jetzt *intern freigegeben*.
 7. **Veröffentlichen:** Website koppeln (siehe unten), Website wählen, erneut freigeben, **Veröffentlichen**. Nach dem nächsten Abruf der Bridge steht die URL im Beitrag und im Dashboard.
 

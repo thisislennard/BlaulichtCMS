@@ -11,7 +11,7 @@ import type { SocialTarget } from './SocialPanel';
  * (server/src/lib/social-text.ts, gemeinsam mit dem Server). Storys zeigen die erste Datei im Hochformat.
  */
 
-/** Feld „Eigener Text …“ je Netzwerk (SocialTargetsCard) */
+/** Feld „Eigener Text …“ je Netzwerk (SocialTargetsFields) */
 const OWN_FIELD: Record<SocialKind, string> = { facebook: 's-fb', instagram: 's-ig', threads: 's-th', x: 's-x', whatsapp: 's-wa', mastodon: 's-md', bluesky: 's-bs' };
 /** Netzwerke, die den Link zur Website anhängen, sobald der Beitrag dort veröffentlicht ist */
 const LINKED: SocialKind[] = ['threads', 'x', 'whatsapp', 'mastodon', 'bluesky'];

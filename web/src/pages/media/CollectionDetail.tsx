@@ -464,8 +464,11 @@ export default function CollectionDetail() {
                 <MediaThumb m={m} className="aspect-square" />
               </button>
               <div className="p-2 flex flex-col gap-1.5 text-sm">
-                <div className="truncate" title={m.original_name}>
-                  {mediaName(m)}
+                <div className="flex items-center gap-1">
+                  <span className="truncate flex-1" title={m.original_name}>
+                    {mediaName(m)}
+                  </span>
+                  <Menu size="sm" label={`Aktionen für ${mediaName(m)}`} items={menuFor(m)} />
                 </div>
                 {openFaces(m) > 0 &&
                   (may.redact ? (
@@ -506,14 +509,17 @@ export default function CollectionDetail() {
                   {may.review && m.status === 'ready' && (
                     <>
                       {m.selection !== 'selected' && (
-                        <Button size="sm" icon="Check" aria-label={`${mediaName(m)} auswählen`} onClick={() => setSelection([m.id], 'selected').catch(toastError)}>
+                        <Button size="sm" className="flex-1 !px-2" aria-label={`${mediaName(m)} auswählen`} onClick={() => setSelection([m.id], 'selected').catch(toastError)}>
                           Auswählen
                         </Button>
                       )}
-                      {m.selection !== 'skipped' && <Button size="sm" iconOnly icon="SkipForward" aria-label={`${mediaName(m)} überspringen`} onClick={() => setSelection([m.id], 'skipped').catch(toastError)} />}
+                      {m.selection !== 'skipped' && (
+                        <Button size="sm" className="flex-1 !px-2" aria-label={`${mediaName(m)} überspringen`} onClick={() => setSelection([m.id], 'skipped').catch(toastError)}>
+                          Überspringen
+                        </Button>
+                      )}
                     </>
                   )}
-                  <Menu size="sm" label={`Aktionen für ${mediaName(m)}`} items={menuFor(m)} />
                 </div>
               </div>
             </li>

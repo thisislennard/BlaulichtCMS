@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { get, post, qs } from '../../api/client';
 import type { PostListItem } from '../../api/types';
-import { Button, Chip, EmptyAction, EmptyLine, EmptyState, ErrorBox, FieldWrap, Input, PageHeader, Rev, Select, SkeletonRows, StatusBadge } from '../../components/ui/core';
+import { Button, Chip, EmptyAction, EmptyLine, EmptyState, ErrorBox, FieldWrap, Input, PageHeader, Select, SkeletonRows, StatusBadge } from '../../components/ui/core';
 import { FilterEmpty, ListToolbar, ResponsiveTable } from '../../components/ui/list';
 import { Icon } from '../../components/ui/Icon';
 import { Dialog, useErrorToast } from '../../components/ui/overlays';
@@ -165,7 +165,7 @@ export default function Posts() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        subtitle="Jede Änderung erzeugt eine neue Fassung. Freigaben gelten genau für eine Fassung."
+        subtitle="Beiträge schreiben, zur Freigabe einreichen und veröffentlichen."
         actions={
           can('post.create') && (
             <Button variant="primary" icon="Plus" onClick={() => setCreate(true)}>
@@ -230,7 +230,7 @@ export default function Posts() {
                     {p.title}
                   </Link>
                   <div className="text-meta text-fg-muted font-normal max-md:hidden">
-                    {KIND_LABEL[p.kind]} · <Rev n={p.current_revision} />
+                    {KIND_LABEL[p.kind]}
                     {p.collection_count > 0 && (
                       <span className="ml-2 inline-flex items-center gap-1" title={plural(p.collection_count, 'Sammlung', 'Sammlungen')}>
                         <Icon name="Images" size={12} /> {p.collection_count}
@@ -247,7 +247,7 @@ export default function Posts() {
               table: false,
               cell: (p) => (
                 <>
-                  {KIND_LABEL[p.kind]} · <Rev n={p.current_revision} /> · {fmtRelative(p.updated_at)}
+                  {KIND_LABEL[p.kind]} · {fmtRelative(p.updated_at)}
                   {p.updated_by_name ? ` · ${p.updated_by_name}` : ''}
                 </>
               ),

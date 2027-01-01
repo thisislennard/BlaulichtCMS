@@ -79,4 +79,4 @@ Größe und Prüfsumme in der Übersicht beziehen sich auf die hochgeladene Date
 
 ## In den Beitrag übernehmen
 
-Im Beitrag unter „Medien“ → **Medien übernehmen**. Standardmäßig werden nur ausgewählte Dateien angeboten. Reihenfolge und Titelbild lassen sich im Beitrag festlegen.
+Im Beitrag unter „Bilder und Videos“ → **Medien übernehmen**. Standardmäßig werden nur ausgewählte Dateien angeboten. Reihenfolge und Titelbild lassen sich im Beitrag festlegen.

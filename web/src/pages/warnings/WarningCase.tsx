@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { del, get, post, put } from '../../api/client';
 import { Badge, Button, Card, Chip, cx, ErrorBox, FieldWrap, Input, KeyValue, MetaLine, Notice, PageHeader, Rev, Select, SkeletonRows, StatusBadge, Textarea } from '../../components/ui/core';
 import { usePageMeta } from '../../components/layout/AppShell';
 import { Icon } from '../../components/ui/Icon';
+import { focusField, MoreFields } from '../../components/ui/form';
 import { Dialog, UnsavedChangesGuard, useErrorToast, useToast } from '../../components/ui/overlays';
 import { useAuth } from '../../lib/auth';
 import { resolveKeyword, useKeywords } from '../../lib/keywords';
@@ -63,6 +64,8 @@ const STEPS = [
   { id: 'versand', label: 'Versand', icon: 'Send' },
 ] as const;
 type StepId = (typeof STEPS)[number]['id'];
+/** Womit die Arbeit beginnt (#293): neue Erstmeldung → Stichwort, eingereicht → Prüfen, freigegeben/versendet → Versand. */
+const startStep = (d: Pick<Detail, 'state' | 'warning'>): StepId => (['draft', 'rejected'].includes(d.state) ? (d.warning.kind === 'initial' ? 'stufe' : 'vorgang') : d.state === 'in_review' ? 'pruefen' : 'versand');
 const stepFrom = (v: string | null): StepId | null => (STEPS.some((s) => s.id === v) ? (v as StepId) : null);
 const PLACE_KEYS = new Set(['area', 'starts_at', 'valid_until']);
 
@@ -215,7 +218,11 @@ function WarningCaseInner({ id }: { id: string }) {
   // Verweis auf einen Schritt (#251, #253): /warnungen/<id>?schritt=pruefen aus Freigaben-Liste und Benachrichtigung
   const [searchParams] = useSearchParams();
   const wantedStep = stepFrom(searchParams.get('schritt'));
-  const [step, setStep] = useState<StepId>(wantedStep ?? 'vorgang');
+  const [picked, setStep] = useState<StepId | null>(wantedStep);
+  // Einmal beim Laden festgelegt – eine Änderung durch andere Personen wechselt den Schritt nicht
+  const first = useRef<StepId | null>(null);
+  if (d && !first.current) first.current = startStep(d);
+  const step: StepId = picked ?? first.current ?? 'vorgang';
   useEffect(() => {
     if (wantedStep) setStep(wantedStep);
   }, [wantedStep, id]);
@@ -290,8 +297,10 @@ function WarningCaseInner({ id }: { id: string }) {
       setBusy(false);
     }
   };
-  const go = async (s: StepId) => {
-    if (await save()) setStep(s);
+  const go = async (s: StepId, fieldId?: string) => {
+    if (!(await save())) return;
+    setStep(s);
+    if (fieldId) setTimeout(() => focusField(fieldId), 50);
   };
   const follow = async (kind: 'update' | 'all_clear') => {
     try {
@@ -324,25 +333,41 @@ function WarningCaseInner({ id }: { id: string }) {
   const actualRecipients = d.testMode.active ? [d.testMode.recipient].filter(Boolean) : d.recipients.intended;
   const openSendBlock = d.sends.find((s) => s.status === 'unknown' && !s.resolution);
 
+  const followButtons = (
+    <div className="flex flex-wrap gap-2">
+      <Button icon="RefreshCw" onClick={() => follow('update')}>
+        Aktualisierung anlegen
+      </Button>
+      <Button icon="CircleCheck" onClick={() => follow('all_clear')}>
+        Entwarnung anlegen
+      </Button>
+    </div>
+  );
+  // Offene Punkte als Sprungziele (#293); der Server nennt fehlende Pflichtangaben mit der Feldbezeichnung der Vorlage
+  const open: { text: string; step: StepId; field?: string }[] = [
+    ...(!allClear && !decision ? [{ text: 'Warnstufe bestätigen', step: 'stufe' as const }] : []),
+    ...d.missing.map((m) => {
+      const f = fields.find((x) => x.label === m);
+      return { text: m, step: f && PLACE_KEYS.has(f.key) ? ('gebiet' as const) : ('inhalt' as const), field: f && `wf-${f.key}` };
+    }),
+    ...(!d.revision.responsibility_ids.length ? [{ text: 'Zuständige Stelle', step: 'gebiet' as const }] : []),
+  ];
   return (
     <div className="flex flex-col gap-5 pb-24 md:pb-0">
       <UnsavedChangesGuard when={dirty} text="Der Warnentwurf hat ungespeicherte Eingaben. Beim Verlassen gehen sie verloren." />
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{d.warning.case_no}</span>
+            <span className="min-w-0 break-words">{d.revision.data?.headline || `${KIND[d.warning.kind]} (noch ohne Überschrift)`}</span>
             <LevelBadge level={decision?.level} kind={d.warning.kind} />
           </span>
         }
         subtitle={
           <MetaLine>
+            <span className="font-mono">{d.warning.case_no}</span>
             <span>
               {KIND[d.warning.kind]}
               {d.warning.parent_case_no && <> zu <span className="font-mono">{d.warning.parent_case_no}</span></>}
-            </span>
-            <Rev n={d.revision.number} />
-            <span>
-              Vorlage „{d.template.name}“ <span className="font-mono">v{d.template.version}</span>
             </span>
           </MetaLine>
         }
@@ -397,6 +422,8 @@ function WarningCaseInner({ id }: { id: string }) {
                 ['Bezug', d.warning.parent_id ? <Link to={`/warnungen/${d.warning.parent_id}`}>{d.warning.parent_case_no}</Link> : '–'],
                 ['Bisherige Warnstufe', d.previousLevel ? `${labels[String(d.previousLevel.level)] ?? d.previousLevel.level} (Vorgang ${d.previousLevel.case_no})` : '–'],
                 ['Status', WARN_STATE[d.state] ?? d.state],
+                ['Fassung', d.revision.number],
+                ['Vorlage', `${d.template.name} (Version ${d.template.version})`],
               ]}
             />
             {d.previousLevel && !allClear && <Notice tone="warning">Die bisherige Stufe wird nicht übernommen – sie muss für diese Aktualisierung erneut bestätigt werden.</Notice>}
@@ -412,16 +439,15 @@ function WarningCaseInner({ id }: { id: string }) {
                 ))}
               </div>
             )}
-            {can('warning.draft') && d.warning.kind !== 'all_clear' && (
-              <div className="flex flex-wrap gap-2">
-                <Button icon="RefreshCw" onClick={() => follow('update')}>
-                  Aktualisierung anlegen
-                </Button>
-                <Button icon="CircleCheck" onClick={() => follow('all_clear')}>
-                  Entwarnung anlegen
-                </Button>
-              </div>
-            )}
+            {can('warning.draft') && d.warning.kind !== 'all_clear' &&
+              // Solange der Vorgang noch Entwurf ist, sind Folgevorgänge die Ausnahme (z. B. telefonisch übergeben)
+              (['draft', 'rejected'].includes(d.state) ? (
+                <MoreFields label="Aktualisierung oder Entwarnung" hint="erst sinnvoll, wenn diese Meldung übergeben ist">
+                  {followButtons}
+                </MoreFields>
+              ) : (
+                followButtons
+              ))}
           </div>
         </Card>
       )}
@@ -643,9 +669,19 @@ function WarningCaseInner({ id }: { id: string }) {
         <div className="flex flex-col gap-4">
           <Card title="Prüfen">
             <div className="flex flex-col gap-3">
-              {d.missing.length > 0 && <Notice tone="warning" title="Noch nicht vollständig">{d.missing.join(', ')}</Notice>}
-              {!allClear && !decision && <Notice tone="warning">Die Warnstufe ist noch nicht bestätigt.</Notice>}
-              {!d.revision.responsibility_ids.length && <Notice tone="warning">Keine Zuständigkeit gewählt.</Notice>}
+              {open.length > 0 && (
+                <Notice tone="warning" title={plural(open.length, 'Angabe fehlt noch', 'Angaben fehlen noch')}>
+                  <ul className="m-0 p-0 list-none flex flex-wrap gap-2 mt-1">
+                    {open.map((o) => (
+                      <li key={o.text}>
+                        <Button size="sm" iconRight="ArrowRight" onClick={() => go(o.step, o.field)}>
+                          {o.text}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
               <KeyValue
                 items={[
                   ['Warnstufe', allClear ? 'Entwarnung (keine Stufe)' : decision ? (labels[String(decision.level)] ?? decision.level) : 'nicht bestätigt'],
@@ -814,7 +850,7 @@ function WarningCaseInner({ id }: { id: string }) {
         )}
         <span className="flex-1" />
         {idx < STEPS.length - 1 && (
-          <Button variant="primary" iconRight="ArrowRight" onClick={() => go(STEPS[idx + 1].id)}>
+          <Button variant={step === 'pruefen' && !d.approval ? 'secondary' : 'primary'} iconRight="ArrowRight" onClick={() => go(STEPS[idx + 1].id)}>
             Weiter
           </Button>
         )}

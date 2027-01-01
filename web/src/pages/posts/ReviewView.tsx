@@ -175,10 +175,10 @@ export default function ReviewView() {
     }
   }, [d, wantsReject, params, setParams]);
 
-  if (q.isLoading) return <SkeletonRows rows={8} className="pt-2 max-w-[760px] mx-auto" />;
+  if (q.isLoading) return <SkeletonRows rows={8} className="pt-2 w-full max-w-[760px] mx-auto" />;
   if (q.isError || !d) {
     return (
-      <div className="max-w-[760px] mx-auto">
+      <div className="w-full max-w-[760px] mx-auto">
         <ErrorBox title="Freigabe-Ansicht nicht verfügbar" actions={<Button onClick={() => q.refetch()}>Erneut versuchen</Button>}>
           {(q.error as Error)?.message}
         </ErrorBox>
@@ -230,7 +230,7 @@ export default function ReviewView() {
   }
 
   return (
-    <div className="max-w-[760px] mx-auto flex flex-col gap-4 pb-24 md:pb-4">
+    <div className="w-full max-w-[760px] mx-auto flex flex-col gap-4 pb-24 md:pb-4">
       <header className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 flex-wrap text-sm">
           <StatusBadge status={d.state} />

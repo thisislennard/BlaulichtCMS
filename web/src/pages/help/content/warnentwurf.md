@@ -2,13 +2,13 @@ BlaulichtCMS bereitet Warnentwürfe vor und übergibt sie als **freigegebene PDF
 
 ## Ablauf in sechs Schritten
 
-Der Assistent ist für das Handy gebaut: Schritte oben, **Zurück / Speichern / Weiter** unten.
+Der Assistent ist für das Handy gebaut: Schritte oben, **Zurück / Speichern / Weiter** unten. Ein Vorgang öffnet gleich dort, wo es weitergeht: eine neue Erstmeldung bei **Stichwort & Warnstufe**, ein eingereichter Entwurf bei **Prüfen & PDF**, ein freigegebener bei **Versand**. Alle Schritte bleiben oben anwählbar.
 
 1. **Vorgang** – Erstmeldung, Aktualisierung oder Entwarnung. Jeder Vorgang hat eine eigene Vorgangs-ID (z. B. `W-2026-0001`).
 2. **Stichwort & Warnstufe** – Feuerwehrstichwort suchen, Lagefragen beantworten, Warnstufe bestätigen (siehe unten).
 3. **Gebiet & Zeitraum** – betroffenes Gebiet (Beschreibung, optional auf der Karte markiert), Beginn, Gültigkeit und die zuständigen Stellen.
 4. **Inhalt** – Überschrift, Lage, Verhaltensempfehlungen, Absender, Rückrufkontakt.
-5. **Prüfen & PDF** – PDF-Vorschau (mit „ENTWURF“ gekennzeichnet), einreichen, freigeben.
+5. **Prüfen & PDF** – fehlende Angaben stehen oben als Knöpfe und führen direkt zum Feld; PDF-Vorschau (mit „ENTWURF“ gekennzeichnet), einreichen, freigeben.
 6. **Versand** – Empfänger prüfen, versenden, Ergebnis und Eingangsbestätigung festhalten.
 
 ## Gebiet auf der Karte

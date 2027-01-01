@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, post, put } from '../../api/client';
 import { Badge, Button, Chip, cx, FieldWrap, Input, Notice, Select, Spinner, Switch, Textarea } from '../../components/ui/core';
 import { Dialog, useConfirm, useErrorToast, useToast } from '../../components/ui/overlays';
-import { FormProblems, useFormCheck } from '../../components/ui/form';
+import { FormProblems, MoreFields, useFormCheck } from '../../components/ui/form';
 import { HelpTip } from '../../components/ui/HelpTip';
 import { Icon } from '../../components/ui/Icon';
 import { fromLocalInput, toLocalInput, plural } from '../../lib/format';
@@ -221,12 +221,6 @@ function EventForm({ target, detail, categories, onClose, onSaved }: { target: E
             <Input id="ev-loc" value={f.location} maxLength={300} onChange={(e) => set({ location: e.target.value })} />
           </FieldWrap>
         </div>
-        <FieldWrap label="Schlagwörter" htmlFor="ev-tags" help="Mehrere mit Komma trennen. Workflows können nach Schlagwörtern filtern.">
-          <Input id="ev-tags" value={f.tags} onChange={(e) => set({ tags: e.target.value })} placeholder="z. B. Atemschutz, Jugendfeuerwehr" />
-        </FieldWrap>
-        <FieldWrap label="Beschreibung" htmlFor="ev-desc">
-          <Textarea id="ev-desc" rows={3} value={f.description} maxLength={5000} onChange={(e) => set({ description: e.target.value })} />
-        </FieldWrap>
 
         {canRepeat && (
           <fieldset className="border border-line rounded-node p-3 flex flex-col gap-3 m-0">
@@ -312,6 +306,14 @@ function EventForm({ target, detail, categories, onClose, onSaved }: { target: E
             )}
           </fieldset>
         )}
+        <MoreFields hint="Beschreibung, Schlagwörter" filled={!!(f.description || f.tags)}>
+          <FieldWrap label="Beschreibung" htmlFor="ev-desc">
+            <Textarea id="ev-desc" rows={3} value={f.description} maxLength={5000} onChange={(e) => set({ description: e.target.value })} />
+          </FieldWrap>
+          <FieldWrap label="Schlagwörter" htmlFor="ev-tags" help="Mehrere mit Komma trennen. Workflows können nach Schlagwörtern filtern.">
+            <Input id="ev-tags" value={f.tags} onChange={(e) => set({ tags: e.target.value })} placeholder="z. B. Atemschutz, Jugendfeuerwehr" />
+          </FieldWrap>
+        </MoreFields>
       </div>
     </Dialog>
   );

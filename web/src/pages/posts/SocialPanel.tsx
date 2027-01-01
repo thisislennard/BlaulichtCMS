@@ -5,7 +5,7 @@ import { get, post } from '../../api/client';
 import { Badge, Button, Card, Chip, FieldWrap, Input, Notice, Rev, Select, SkeletonRows, StatusBadge, Textarea } from '../../components/ui/core';
 import { HelpTip } from '../../components/ui/HelpTip';
 import { CopyButton, Dialog, useErrorToast, useToast } from '../../components/ui/overlays';
-import { FormProblems, useFormCheck } from '../../components/ui/form';
+import { FormProblems, MoreFields, useFormCheck } from '../../components/ui/form';
 import { useAuth } from '../../lib/auth';
 import { fmtDateTime, plural } from '../../lib/format';
 import { BLUESKY_MAX, blueskyLength, mastodonLength, SOCIAL_KINDS, SOCIAL_LABEL, STORY_KINDS, threadsLength, xLength, type SocialKind } from '../../lib/social';
@@ -60,29 +60,33 @@ function Counter({ n, max }: { n: number; max: number }) {
   return <span className={n > max ? 'text-warn' : 'text-fg-muted'}>{n} / {max}</span>;
 }
 
-/** Auswahl der sozialen Netzwerke, Formate und eigene Texte – Teil der Fassung. */
-export function SocialTargetsCard({ draft, onChange, editable }: { draft: SocialDraft; onChange: (d: SocialDraft) => void; editable: boolean }) {
+/**
+ * Auswahl der sozialen Netzwerke, Formate und eigene Texte – Teil der Fassung. Abschnitt in „Wo soll der Beitrag
+ * erscheinen?“ (#291); eigene Texte sind zugeklappt, nicht aktivierte Netzwerke nur sichtbar, wenn sie gewählt sind.
+ */
+export function SocialTargetsFields({ draft, onChange, editable }: { draft: SocialDraft; onChange: (d: SocialDraft) => void; editable: boolean }) {
   const { can } = useAuth();
   const targets = useSocialTargets();
   const list = targets.data ?? [];
+  const shown = list.filter((t) => t.status === 'active' || draft.social.includes(t.id));
+  const inactive = list.length - shown.length;
   // Ohne „Verbindungen ansehen“ ist die Kanalliste nicht abrufbar – dann gibt es hier nichts zu wählen
   if (!can('connection.view') && !draft.social.length) return null;
-  if (!list.length && !draft.social.length)
-    return (
-      <Card id="netzwerke" title="Soziale Netzwerke">
-        <p className="m-0 text-sm text-fg-muted">Kein soziales Netzwerk verbunden. {can('connection.configure') && <Link to="/verbindungen">Verbindung einrichten</Link>}</p>
-      </Card>
-    );
   const chosen = (k: SocialKind) => draft.social.filter((id) => list.find((t) => t.id === id)?.kind === k);
   const fmt = (id: string) => draft.formats[id] ?? 'feed';
   // Eigener Text für Facebook/Instagram nur, wenn dort ein Beitrag (nicht nur eine Story) geplant ist – Storys haben keinen Text
   const feedOf = (k: SocialKind) => chosen(k).some((id) => fmt(id) !== 'story');
   // Höchstlänge der Mastodon-Instanz(en) laut letztem Test – bei mehreren gilt die kleinste
   const mastodonMax = Math.min(...chosen('mastodon').map((id) => Number(list.find((t) => t.id === id)?.capabilities?.max_characters) || 500), 500 * 100);
+  const hasOwnText = feedOf('facebook') || feedOf('instagram') || (['threads', 'x', 'mastodon', 'bluesky', 'whatsapp'] as SocialKind[]).some((k) => chosen(k).length > 0);
   return (
-    <Card id="netzwerke" title="Soziale Netzwerke" subtitle="Jedes Netzwerk hat einen eigenen Status. Eine Änderung der Auswahl oder des Formats verlangt eine neue Freigabe.">
+    <div id="netzwerke" role="group" aria-labelledby="netzwerke-titel">
+      <h3 id="netzwerke-titel" className="m-0 mb-2 text-sm font-medium">
+        Soziale Netzwerke
+      </h3>
       <div className="flex flex-col gap-3">
-        {list.map((t) => {
+        {targets.data && !list.length && !draft.social.length && <p className="m-0 text-sm text-fg-muted">Kein soziales Netzwerk verbunden. {can('connection.configure') && <Link to="/verbindungen">Verbindung einrichten</Link>}</p>}
+        {shown.map((t) => {
           const on = draft.social.includes(t.id);
           return (
             <div key={t.id} className="flex flex-wrap items-center gap-2">
@@ -110,52 +114,61 @@ export function SocialTargetsCard({ draft, onChange, editable }: { draft: Social
             </div>
           );
         })}
-        {feedOf('facebook') && (
-          <FieldWrap label="Eigener Text für Facebook (optional)" help="Leer = Titel und Kurzfassung bzw. Text." htmlFor="s-fb">
-            <Textarea id="s-fb" rows={3} disabled={!editable} value={draft.fb} onChange={(e) => onChange({ ...draft, fb: e.target.value })} maxLength={60000} />
-          </FieldWrap>
+        {inactive > 0 && (
+          <p className="m-0 text-meta text-fg-muted">
+            {plural(inactive, 'weiteres Netzwerk ist', 'weitere Netzwerke sind')} eingerichtet, aber noch nicht aktiviert. {can('connection.configure') && <Link to="/verbindungen">Zu den Verbindungen</Link>}
+          </p>
         )}
-        {feedOf('instagram') && (
-          <FieldWrap label="Eigene Bildunterschrift für Instagram (optional)" help="Höchstens 2.200 Zeichen. Instagram braucht mindestens ein Bild oder Video." htmlFor="s-ig">
-            <Textarea id="s-ig" rows={3} disabled={!editable} value={draft.ig} onChange={(e) => onChange({ ...draft, ig: e.target.value })} maxLength={2200} />
-          </FieldWrap>
-        )}
-        {chosen('threads').length > 0 && (
-          <FieldWrap label="Eigener Text für Threads (optional)" help={<>Höchstens 500 Zeichen (Emojis zählen mehrfach), sonst wird gekürzt. Der Link zur Website wird angehängt, wenn der Beitrag dort schon veröffentlicht ist. <Counter n={threadsLength(draft.th)} max={500} /></>} htmlFor="s-th">
-            <Textarea id="s-th" rows={3} disabled={!editable} value={draft.th} onChange={(e) => onChange({ ...draft, th: e.target.value })} maxLength={2000} />
-          </FieldWrap>
-        )}
-        {chosen('x').length > 0 && (
-          <FieldWrap label="Eigener Text für X (optional)" help={<>Höchstens 280 Zeichen nach den Zählregeln von X (jede Adresse zählt 23, Emojis 2) – inklusive des angehängten Links zur Website, sonst wird gekürzt. <Counter n={xLength(draft.xt)} max={280} /></>} htmlFor="s-x">
-            <Textarea id="s-x" rows={3} disabled={!editable} value={draft.xt} onChange={(e) => onChange({ ...draft, xt: e.target.value })} maxLength={2000} />
-          </FieldWrap>
-        )}
-        {chosen('mastodon').length > 0 && (
-          <>
-            <FieldWrap label="Eigener Text für Mastodon (optional)" help={<>Höchstens {mastodonMax} Zeichen (Grenze der Instanz, die Inhaltswarnung zählt mit; jede Adresse zählt 23), sonst wird gekürzt. Der Link zur Website wird angehängt. <Counter n={mastodonLength(draft.md) + mastodonLength(draft.mdCw)} max={mastodonMax} /></>} htmlFor="s-md">
-              <Textarea id="s-md" rows={3} disabled={!editable} value={draft.md} onChange={(e) => onChange({ ...draft, md: e.target.value })} maxLength={5000} />
-            </FieldWrap>
-            <FieldWrap label="Inhaltswarnung für Mastodon (optional)" htmlFor="s-mdcw" help="Steht vor dem Beitrag; der Text ist erst nach einem Klick sichtbar – z. B. „Einsatz mit Verletzten“." labelAction={
-              <HelpTip title="Inhaltswarnung" more="/hilfe/verbindungen#mastodon">
-                <p className="m-0">Auf Mastodon ist es üblich, belastende Inhalte hinter einer kurzen Warnung zu verbergen. Leer lassen, wenn der Beitrag ohne Warnung erscheinen soll.</p>
-              </HelpTip>
-            }>
-              <Input id="s-mdcw" disabled={!editable} value={draft.mdCw} onChange={(e) => onChange({ ...draft, mdCw: e.target.value })} maxLength={500} />
-            </FieldWrap>
-          </>
-        )}
-        {chosen('bluesky').length > 0 && (
-          <FieldWrap label="Eigener Text für Bluesky (optional)" help={<>Höchstens {BLUESKY_MAX} Zeichen inklusive des angehängten Links zur Website (und höchstens 3000 Byte – Emojis und Sonderzeichen brauchen mehr als eins), sonst wird gekürzt. Ohne Bilder zeigt Bluesky den Link als Vorschaukarte. <Counter n={blueskyLength(draft.bs)} max={BLUESKY_MAX} /></>} htmlFor="s-bs">
-            <Textarea id="s-bs" rows={3} disabled={!editable} value={draft.bs} onChange={(e) => onChange({ ...draft, bs: e.target.value })} maxLength={2000} />
-          </FieldWrap>
-        )}
-        {chosen('whatsapp').length > 0 && (
-          <FieldWrap label="Eigener Text für den WhatsApp-Kanal (optional)" help="WhatsApp-Formatierung möglich: *fett*, _kursiv_, ~durchgestrichen~. Leer = Titel fett, darunter Kurzfassung bzw. Text und der Link zur Website." htmlFor="s-wa">
-            <Textarea id="s-wa" rows={3} disabled={!editable} value={draft.wa} onChange={(e) => onChange({ ...draft, wa: e.target.value })} maxLength={60000} />
-          </FieldWrap>
+        {hasOwnText && (
+          <MoreFields label="Eigene Texte je Netzwerk" hint="nur wenn der Text dort anders lauten soll" filled={[draft.fb, draft.ig, draft.th, draft.xt, draft.wa, draft.md, draft.mdCw, draft.bs].some((x) => x.trim())}>
+            {feedOf('facebook') && (
+              <FieldWrap label="Eigener Text für Facebook" help="Leer = Titel und Kurzfassung bzw. Text." htmlFor="s-fb">
+                <Textarea id="s-fb" rows={3} disabled={!editable} value={draft.fb} onChange={(e) => onChange({ ...draft, fb: e.target.value })} maxLength={60000} />
+              </FieldWrap>
+            )}
+            {feedOf('instagram') && (
+              <FieldWrap label="Eigene Bildunterschrift für Instagram" help="Höchstens 2.200 Zeichen. Instagram braucht mindestens ein Bild oder Video." htmlFor="s-ig">
+                <Textarea id="s-ig" rows={3} disabled={!editable} value={draft.ig} onChange={(e) => onChange({ ...draft, ig: e.target.value })} maxLength={2200} />
+              </FieldWrap>
+            )}
+            {chosen('threads').length > 0 && (
+              <FieldWrap label="Eigener Text für Threads" help={<>Höchstens 500 Zeichen (Emojis zählen mehrfach), sonst wird gekürzt. Der Link zur Website wird angehängt, wenn der Beitrag dort schon veröffentlicht ist. <Counter n={threadsLength(draft.th)} max={500} /></>} htmlFor="s-th">
+                <Textarea id="s-th" rows={3} disabled={!editable} value={draft.th} onChange={(e) => onChange({ ...draft, th: e.target.value })} maxLength={2000} />
+              </FieldWrap>
+            )}
+            {chosen('x').length > 0 && (
+              <FieldWrap label="Eigener Text für X" help={<>Höchstens 280 Zeichen nach den Zählregeln von X (jede Adresse zählt 23, Emojis 2) – inklusive des angehängten Links zur Website, sonst wird gekürzt. <Counter n={xLength(draft.xt)} max={280} /></>} htmlFor="s-x">
+                <Textarea id="s-x" rows={3} disabled={!editable} value={draft.xt} onChange={(e) => onChange({ ...draft, xt: e.target.value })} maxLength={2000} />
+              </FieldWrap>
+            )}
+            {chosen('mastodon').length > 0 && (
+              <>
+                <FieldWrap label="Eigener Text für Mastodon" help={<>Höchstens {mastodonMax} Zeichen (Grenze der Instanz, die Inhaltswarnung zählt mit; jede Adresse zählt 23), sonst wird gekürzt. Der Link zur Website wird angehängt. <Counter n={mastodonLength(draft.md) + mastodonLength(draft.mdCw)} max={mastodonMax} /></>} htmlFor="s-md">
+                  <Textarea id="s-md" rows={3} disabled={!editable} value={draft.md} onChange={(e) => onChange({ ...draft, md: e.target.value })} maxLength={5000} />
+                </FieldWrap>
+                <FieldWrap label="Inhaltswarnung für Mastodon" htmlFor="s-mdcw" help="Steht vor dem Beitrag; der Text ist erst nach einem Klick sichtbar – z. B. „Einsatz mit Verletzten“." labelAction={
+                  <HelpTip title="Inhaltswarnung" more="/hilfe/verbindungen#mastodon">
+                    <p className="m-0">Auf Mastodon ist es üblich, belastende Inhalte hinter einer kurzen Warnung zu verbergen. Leer lassen, wenn der Beitrag ohne Warnung erscheinen soll.</p>
+                  </HelpTip>
+                }>
+                  <Input id="s-mdcw" disabled={!editable} value={draft.mdCw} onChange={(e) => onChange({ ...draft, mdCw: e.target.value })} maxLength={500} />
+                </FieldWrap>
+              </>
+            )}
+            {chosen('bluesky').length > 0 && (
+              <FieldWrap label="Eigener Text für Bluesky" help={<>Höchstens {BLUESKY_MAX} Zeichen inklusive des angehängten Links zur Website (und höchstens 3000 Byte – Emojis und Sonderzeichen brauchen mehr als eins), sonst wird gekürzt. Ohne Bilder zeigt Bluesky den Link als Vorschaukarte. <Counter n={blueskyLength(draft.bs)} max={BLUESKY_MAX} /></>} htmlFor="s-bs">
+                <Textarea id="s-bs" rows={3} disabled={!editable} value={draft.bs} onChange={(e) => onChange({ ...draft, bs: e.target.value })} maxLength={2000} />
+              </FieldWrap>
+            )}
+            {chosen('whatsapp').length > 0 && (
+              <FieldWrap label="Eigener Text für den WhatsApp-Kanal" help="WhatsApp-Formatierung möglich: *fett*, _kursiv_, ~durchgestrichen~. Leer = Titel fett, darunter Kurzfassung bzw. Text und der Link zur Website." htmlFor="s-wa">
+                <Textarea id="s-wa" rows={3} disabled={!editable} value={draft.wa} onChange={(e) => onChange({ ...draft, wa: e.target.value })} maxLength={60000} />
+              </FieldWrap>
+            )}
+          </MoreFields>
         )}
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -181,6 +194,9 @@ export function SocialStatusCard({ postId, revision, hash, approved, targets, it
   if (!targets.length && !items.length) return null;
   const issues = (check.data ?? []).filter((c) => c.issues.length);
   const manualTargets = (check.data ?? []).filter((c) => c.manual);
+  const canPublish = approved && targets.length > 0 && can('publish.social') && !dirty;
+  // Vor der Freigabe gibt es nur dann etwas zu zeigen, wenn die Formatprüfung etwas meldet (#291)
+  if (!items.length && !issues.length && !canPublish) return null;
   return (
     <Card title="Soziale Netzwerke – Status">
       <div className="flex flex-col gap-3 text-sm">
@@ -193,7 +209,7 @@ export function SocialStatusCard({ postId, revision, hash, approved, targets, it
             </ul>
           </Notice>
         ))}
-        {approved && targets.length > 0 && can('publish.social') && !dirty && (
+        {canPublish && (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
               <Button variant={primary && !items.some((s) => s.status === 'ready') ? 'primary' : 'secondary'} icon="Share2" onClick={() => act(() => post(`/posts/${postId}/social`, { revision, contentHash: hash }), 'Veröffentlichung auf sozialen Netzwerken beauftragt')}>

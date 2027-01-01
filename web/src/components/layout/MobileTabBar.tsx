@@ -2,7 +2,7 @@ import { forwardRef, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { get, post, qs } from '../../api/client';
-import { MOBILE_TABS, QUICK_ACTIONS, type NavItem, type QuickAction } from '../../config/navigation';
+import { MOBILE_TAB_LABELS, MOBILE_TABS, QUICK_ACTIONS, type NavItem, type QuickAction } from '../../config/navigation';
 import { t } from '../../i18n';
 import { useAuth } from '../../lib/auth';
 import { cx, Spinner } from '../ui/core';
@@ -78,7 +78,7 @@ export function MobileTabBar({ items, activeId, moreOpen, onMore, moreRef }: { i
             </span>
           )}
         </span>
-        <span className="max-w-full truncate px-0.5">{t(it.label)}</span>
+        <span className="max-w-full truncate px-0.5">{MOBILE_TAB_LABELS[it.id] ?? t(it.label)}</span>
       </Link>
     );
   };
