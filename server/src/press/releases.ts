@@ -8,7 +8,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { log } from '../lib/log.js';
 import { notify } from '../lib/notify.js';
 import { getSettings, privacyInfo, type Settings } from '../lib/settings.js';
-import { classifySmtpError } from '../warnings/mail.js';
+import { classifySmtpError, recordSent } from '../warnings/mail.js';
 import { htmlToText } from './mime.js';
 import { pressMessageId, pressSender, sendPressMail } from './send.js';
 
@@ -133,7 +133,7 @@ export async function deliverRelease(id: string): Promise<void> {
         messageId,
         headers: { ...(api ? { 'List-Unsubscribe': `<${api}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}), 'X-BlaulichtCMS-Pressemitteilung': id },
       });
-      await pool.query(`UPDATE press_release_recipients SET status = 'sent', sent_at = now(), message_id = $2, error = NULL WHERE id = $1`, [c.id, messageId]);
+      await recordSent(() => pool.query(`UPDATE press_release_recipients SET status = 'sent', sent_at = now(), message_id = $2, error = NULL WHERE id = $1`, [c.id, messageId]));
     } catch (e: any) {
       const outcome = classifySmtpError(e);
       await pool.query(`UPDATE press_release_recipients SET status = $2, error = $3 WHERE id = $1`, [c.id, outcome, String(e?.message ?? e).slice(0, 500)]);

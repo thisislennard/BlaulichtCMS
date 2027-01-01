@@ -583,6 +583,8 @@ export async function connectionRoutes(app: FastifyInstance) {
         await db.query(`DELETE FROM connections WHERE id = $1`, [id]);
       } else {
         await db.query(`UPDATE connections SET status = 'revoked', deleted_at = now(), deleted_by = $2, config = config - 'oauthState', updated_at = now() WHERE id = $1`, [id, userId]);
+        // Seitenabgleich gilt „mit der Verbindung“ (docs/datenschutz.md, #298) – auch wenn die Zeile wegen Bezügen bleibt
+        for (const t of ['social_page_posts', 'social_page_stats', 'social_page_sync']) await db.query(`DELETE FROM ${t} WHERE connection_id = $1`, [id]);
       }
       const { used, ...counts } = usage;
       await audit(req.auth!.actor, 'connection.deleted', { type: 'connection', id, label: c.name }, { art: c.kind, endgueltig: !used, ...(used ? { verwendet: Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)) } : {}) }, 'ok', db);

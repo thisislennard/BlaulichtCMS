@@ -113,6 +113,19 @@ Code-Review von Server, Oberfläche, Bridge, Skripten und Abhängigkeiten. Die F
 **Bewusst so belassen:** „Sitzungen beenden“ und Umbenennen gehen auch bei Konten mit mehr Rechten. Beides verschafft
 keine Rechte, und bei Verdacht auf eine übernommene Sitzung soll das Abmelden sofort möglich sein.
 
+### Nachprüfung Januar 2027
+
+Erneuter Durchgang durch Freigaben, Rechte, Schnittstellen, Versandwege, Löschfristen und Abhängigkeiten. Die Funde stehen
+in #296 bis #304, belegt durch `server/test/nachpruefung.test.ts`:
+
+- Einsatzliste: Eine freigegebene Fassung lässt sich nicht erneut einreichen oder zurückweisen, und ihre Bilder lassen
+  sich nach der Freigabe nicht mehr verändern.
+- Bilder der Einsatzliste zählen für Löschfrist, Papierkorb und Datenschutzanfragen als verwendet.
+- Mit einer Verbindung werden auch die übernommenen Seitenbeiträge, Zahlen und Vorschaubilder gelöscht.
+- Die Website-Schnittstelle liefert keine Bilder zurückgezogener Beiträge mehr aus.
+- Nimmt der Mailserver eine Mail an und scheitert danach das Speichern, gilt das Ergebnis als unbekannt. Ein erneuter
+  Versand ist dann erst nach Prüfung möglich.
+
 ## Lasttest
 
 Abnahme M4: 90 Fotos (2400 × 1600, je ca. 2 MB) und 3 Full-HD-Videos über den öffentlichen Upload in rund 2 Minuten

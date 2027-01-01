@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 import { httpRequest, classifyStatus, type HttpResponse } from '../lib/http.js';
 import { StepError } from '../lib/errors.js';
+import { fitText, utf16Length } from '../lib/text.js';
 import { publicFileFor } from '../routes/media.js';
 import type { Connection, TestStep } from './common.js';
-import { scrub } from './common.js';
+import { missingFile, scrub } from './common.js';
 import { BLUESKY_MAX, markerFor, socialText, URL_RE } from './channels.js';
 import { connectionTestImage } from './meta.js';
 
@@ -191,7 +192,7 @@ async function blobFor(s: Session, sec: Record<string, string>, m: any, maxBytes
     data = await sharp(await fs.promises.readFile(f.path)).resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: q }).toBuffer();
     type = 'image/jpeg';
   }
-  if (data.length > maxBytes) return null;
+  if (data.length > maxBytes) throw new StepError('invalid_payload', `Das Bild „${m.original_name ?? m.id}“ lässt sich nicht weit genug verkleinern. Es wurde nichts veröffentlicht.`);
   const meta = await sharp(data).metadata().catch(() => ({}) as any);
   const r = await xrpc({ base: s.base, method: 'POST', nsid: 'com.atproto.repo.uploadBlob', jwt: s.jwt, raw: { type, data }, secrets: sec });
   return { blob: r.blob, width: meta.width, height: meta.height };
@@ -208,15 +209,15 @@ export async function publishBluesky(c: Connection, sec: Record<string, string>,
     const list: any[] = [];
     for (const m of images) {
       const b = await blobFor(s, sec, m, 2_000_000);
-      if (!b) continue;
-      list.push({ image: b.blob, alt: String(m.alt ?? '').trim().slice(0, 2000), ...(b.width && b.height ? { aspectRatio: { width: b.width, height: b.height } } : {}) });
+      if (!b) throw missingFile(m);
+      list.push({ image: b.blob, alt: fitText(String(m.alt ?? ''), 2000, utf16Length), ...(b.width && b.height ? { aspectRatio: { width: b.width, height: b.height } } : {}) });
     }
     if (list.length) embed = { $type: 'app.bsky.embed.images', images: list };
   } else if (sp.link) {
     // Link-Vorschaukarte aus den eigenen Angaben des Beitrags – ohne die Website abzurufen
     const cover = media.find((m) => m.id === rev.cover_id && m.kind === 'image');
     const thumb = cover ? await blobFor(s, sec, cover, 1_000_000).catch(() => null) : null;
-    embed = { $type: 'app.bsky.embed.external', external: { uri: sp.link, title: String(rev.title ?? '').slice(0, 300), description: String(rev.excerpt || rev.body || '').replace(/\s+/g, ' ').trim().slice(0, 300), ...(thumb ? { thumb: thumb.blob } : {}) } };
+    embed = { $type: 'app.bsky.embed.external', external: { uri: sp.link, title: fitText(String(rev.title ?? ''), 300, utf16Length), description: fitText(String(rev.excerpt || rev.body || '').slice(0, 2000).replace(/\s+/g, ' '), 300, utf16Length), ...(thumb ? { thumb: thumb.blob } : {}) } };
   }
   const facets = blueskyFacets(text);
   const record = { $type: 'app.bsky.feed.post', text, createdAt: new Date().toISOString(), langs: [String(c.config?.language || 'de').slice(0, 2)], ...(facets.length ? { facets } : {}), ...(embed ? { embed } : {}) };

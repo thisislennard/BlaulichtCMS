@@ -429,6 +429,9 @@ export async function finalizeUpload(
   }
 }
 
+/** Sammlung im Papierkorb: keine neuen Links, Uploads oder Änderungen (#301). */
+export const COLLECTION_IN_TRASH = 'Die Sammlung liegt im Papierkorb. Bitte zuerst wiederherstellen.';
+
 export function publicFileFor(m: any): { path: string; type: string; ext: string } | null {
   if (!m.has_public) return null;
   if (m.kind === 'image') return { path: mediaPaths.publicFile(m.id, 'jpg'), type: 'image/jpeg', ext: 'jpg' };
@@ -636,10 +639,10 @@ export async function mediaRoutes(app: FastifyInstance) {
               archived_at = CASE WHEN $7::boolean IS NULL THEN archived_at WHEN $7 THEN COALESCE(archived_at, now()) ELSE NULL END,
               event_date = CASE WHEN $8 THEN $9::date ELSE event_date END,
               cover_media_id = CASE WHEN $10 THEN $11::uuid ELSE cover_media_id END
-        WHERE id = $1 RETURNING *`,
+        WHERE id = $1 AND deleted_at IS NULL RETURNING *`,
       [id, body.title ?? null, body.purpose ?? null, body.note ?? null, body.postId !== undefined, body.postId ?? null, body.archived ?? null, body.eventDate !== undefined, body.eventDate ?? null, body.coverMediaId !== undefined, body.coverMediaId ?? null],
     );
-    if (!c) throw notFound('Sammlung nicht gefunden.');
+    if (!c) throw notFound('Sammlung nicht gefunden oder im Papierkorb.');
     await audit(req.auth!.actor, body.postId !== undefined ? 'collection.assigned' : 'collection.updated', { type: 'collection', id, label: c.title }, { felder: Object.keys(body) });
     return c;
   });
@@ -664,8 +667,9 @@ export async function mediaRoutes(app: FastifyInstance) {
   app.post('/collections/:id/links', { preHandler: requireAuth('media.links') }, async (req) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
     const body = linkInputSchema.parse(req.body ?? {});
-    const c = await one<any>('SELECT id, archived_at FROM collections WHERE id = $1', [id]);
+    const c = await one<any>('SELECT id, archived_at, deleted_at FROM collections WHERE id = $1', [id]);
     if (!c) throw notFound('Sammlung nicht gefunden.');
+    if (c.deleted_at) throw badRequest(COLLECTION_IN_TRASH);
     if (c.archived_at) throw badRequest('Die Sammlung ist archiviert.');
     const l = await createUploadLink(req.auth!.actor, req.auth!.user?.id ?? null, id, body);
     return linkPayload(req, l);
@@ -773,6 +777,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.uuid() }).parse(req.params);
     const c = await one<any>('SELECT * FROM collections WHERE id = $1', [id]);
     if (!c) throw notFound('Sammlung nicht gefunden.');
+    if (c.deleted_at) throw badRequest(COLLECTION_IN_TRASH);
     if (c.archived_at) throw badRequest('Die Sammlung ist archiviert.');
     const s = await getSettings();
     const { folderId } = z.object({ folderId: z.uuid().optional() }).parse(req.query ?? {});
@@ -997,6 +1002,8 @@ export async function mediaRoutes(app: FastifyInstance) {
         [id],
       );
       if (approved) throw conflict(`Die Datei gehört zur freigegebenen Fassung von „${approved.title}“. Bitte zuerst die Freigabe zurückziehen.`);
+      const entry = await one<any>(`SELECT title FROM incident_entries WHERE media_ids @> ARRAY[$1::uuid] AND withdrawn_at IS NULL AND approved_hash = content_hash LIMIT 1`, [id]);
+      if (entry) throw conflict(`Die Datei gehört zum freigegebenen Eintrag „${entry.title}“ der Einsatzliste. Bitte das Bild zuerst dort entfernen oder den Eintrag von der Website zurückziehen.`);
     }
     // Vorschläge in der Datenbank zusammenführen (die Suche kann parallel neue Vorschläge schreiben)
     const u = await one<any>(

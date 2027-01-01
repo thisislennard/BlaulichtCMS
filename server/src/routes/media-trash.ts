@@ -5,7 +5,7 @@ import { many, one, pool, tx } from '../db/pool.js';
 import { requireAuth } from '../auth/context.js';
 import { audit, type Actor } from '../lib/audit.js';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.js';
-import { purgeCollection, usedMedia } from '../lib/retention.js';
+import { purgeCollection, usedConflict, usedMedia } from '../lib/retention.js';
 import { getSettings } from '../lib/settings.js';
 import { invalidateExportsFor, removeExportFiles } from '../media/exports.js';
 import { descendants } from '../media/folders.js';
@@ -19,10 +19,10 @@ import { plural } from '../lib/text.js';
  * die Dateien bleiben bis zur Frist `privacy.deleted_media_days` (Standard 30 Tage) erhalten und lassen sich mit
  * „Medien verwalten“ wiederherstellen. Endgültig löschen (einzeln oder „Papierkorb leeren“) darf „Medien administrieren“;
  * nach Ablauf der Frist erledigt das die Löschfrist (lib/retention.ts). Dateien in der aktuellen Fassung eines Beitrags
- * lassen sich wie bisher nicht löschen.
+ * oder in einem nicht zurückgezogenen Eintrag der Einsatzliste lassen sich nicht löschen.
  */
 
-/** Wird eine der Dateien in der aktuellen Fassung eines Beitrags verwendet? → 400 mit Titel. */
+/** Wird eine der Dateien in der aktuellen Fassung eines Beitrags oder in der Einsatzliste verwendet? → 400 mit Titel. */
 export async function assertNotUsed(ids: string[], db: any = pool) {
   if (!ids.length) return;
   const used = await one<any>(
@@ -32,6 +32,13 @@ export async function assertNotUsed(ids: string[], db: any = pool) {
     db,
   );
   if (used) throw badRequest(ids.length === 1 ? `Die Datei wird im Beitrag „${used.title}“ verwendet. Bitte zuerst dort entfernen.` : `„${used.original_name}“ wird im Beitrag „${used.title}“ verwendet. Bitte zuerst dort entfernen oder die Datei aus der Auswahl nehmen.`);
+  // Einsatzliste (#297): Bilder nicht zurückgezogener Einträge
+  const entry = await one<any>(
+    `SELECT e.title, m.original_name FROM incident_entries e JOIN media m ON m.id = ANY($1::uuid[]) AND e.media_ids @> ARRAY[m.id] WHERE e.withdrawn_at IS NULL LIMIT 1`,
+    [ids],
+    db,
+  );
+  if (entry) throw badRequest(`${ids.length === 1 ? 'Die Datei' : `„${entry.original_name}“`} wird in der Einsatzliste bei „${entry.title}“ verwendet. Bitte zuerst dort entfernen${ids.length === 1 ? '' : ' oder die Datei aus der Auswahl nehmen'}.`);
 }
 
 /** Dateien in den Papierkorb (einzeln oder Sammelaktion). */
@@ -221,14 +228,7 @@ export async function trashCollection(id: string, actor: Actor, userId: string |
   if (!c) throw notFound('Sammlung nicht gefunden.');
   if (c.deleted_at) return { ok: true, media: 0 };
   const used = await usedMedia([id]);
-  if (used.size) {
-    const titles = [...new Set([...used.values()].flat())];
-    throw conflict(
-      `${plural(used.size, 'Datei', 'Dateien')} werden in ${titles.length === 1 ? 'dem Beitrag' : 'den Beiträgen'} ${titles.map((t) => `„${t}“`).join(', ')} verwendet. ` +
-        'Bitte die Dateien dort aus der Fassung nehmen oder den Beitrag archivieren (bei veröffentlichten Beiträgen vorher zurückziehen) und dann erneut löschen.',
-      { beitraege: titles },
-    );
-  }
+  if (used.size) throw usedConflict(used);
   await pool.query(`UPDATE collections SET deleted_at = now(), deleted_by = $2 WHERE id = $1`, [id, userId]);
   const n = (await one<any>(`SELECT count(*)::int AS n FROM media WHERE collection_id = $1 AND deleted_at IS NULL`, [id]))!.n;
   await audit(actor, 'collection.trashed', { type: 'collection', id, label: c.title }, { dateien: n });

@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 import { httpRequest, classifyStatus, type HttpResponse } from '../lib/http.js';
 import { StepError } from '../lib/errors.js';
+import { fitText, utf16Length } from '../lib/text.js';
 import { publicFileFor } from '../routes/media.js';
 import type { Connection, TestStep } from './common.js';
-import { allowedPrivateHosts, scrub } from './common.js';
+import { allowedPrivateHosts, missingFile, scrub } from './common.js';
 import { contentWarning, limitsFor, markerFor, MASTODON_MAX, socialText } from './channels.js';
 import { connectionTestImage } from './meta.js';
 import { stripTags } from '../lib/markup.js';
@@ -252,8 +253,8 @@ export async function publishMastodon(c: Connection, sec: Record<string, string>
   const ids: string[] = [];
   for (const m of mastodonMedia(media, Number(c.capabilities?.max_media) || 4)) {
     const file = await mediaFile(m);
-    if (!file) continue;
-    const alt = String(m.alt ?? '').trim().slice(0, altLimit);
+    if (!file) throw missingFile(m);
+    const alt = fitText(String(m.alt ?? ''), altLimit, utf16Length);
     const { json, res } = await call(c, 'POST', '/api/v2/media', { token: sec.token, secrets: sec, okStatuses: [202], multipart: { fields: alt ? { description: alt } : {}, file } });
     if (!json?.id) throw new StepError('invalid_payload', 'Die Instanz hat die Datei nicht angenommen.');
     if (res.status === 202 || !json.url) await waitMedia(c, sec, String(json.id));

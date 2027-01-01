@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { one, pool, tx, type Queryable } from '../db/pool.js';
 import { readSecretJson, revokeSecret, storeSecret } from '../lib/secrets.js';
-import { notFound } from '../lib/errors.js';
+import { notFound, StepError } from '../lib/errors.js';
 
 /**
  * Gemeinsamer Rahmen der optionalen Verbindungen: Verbinden → Testen → Vorschau → Aktivieren.
@@ -182,3 +182,6 @@ export function scrub(msg: string, secrets: Record<string, string> = {}): string
   for (const v of Object.values(secrets)) if (v && v.length >= 6) out = out.split(v).join('***');
   return out.replace(/(access_token|client_secret|token)=([^&\s"]+)/gi, '$1=***').slice(0, 500);
 }
+
+/** Ausgewählte Datei fehlt: vor dem Absenden scheitern, statt den Beitrag ohne das Bild zu veröffentlichen (#300). */
+export const missingFile = (m: any) => new StepError('invalid_payload', `Die Datei „${m.original_name ?? m.id}“ fehlt – bitte unter Medien prüfen. Es wurde nichts veröffentlicht.`);

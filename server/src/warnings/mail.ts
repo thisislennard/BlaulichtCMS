@@ -170,6 +170,20 @@ export function classifySmtpError(e: any): 'failed' | 'unknown' {
   return e?.code ? 'failed' : 'unknown';
 }
 
+/**
+ * Die Mail ist angenommen, aber das Ergebnis ließ sich nicht speichern (#299). Ohne Fehlercode, damit `classifySmtpError`
+ * „unbekannt“ meldet: Ein als „fehlgeschlagen“ geführter Versand dürfte erneut gesendet werden und käme doppelt an.
+ */
+export async function recordSent<T>(record: () => Promise<T>): Promise<T> {
+  try {
+    return await record();
+  } catch (e: any) {
+    // Ursache nur ins Protokoll: Ihr Text (z. B. „connect ECONNREFUSED“) sähe für classifySmtpError wie ein Mailfehler aus
+    log('error', 'mail', `Mail gesendet, Ergebnis nicht gespeichert: ${String(e?.message ?? e).slice(0, 300)}`);
+    throw new Error('Die Mail wurde vom Mailserver angenommen, das Ergebnis ließ sich aber nicht speichern. Bitte vor einem erneuten Versand prüfen.');
+  }
+}
+
 export async function deliverWarningSend(sendId: string) {
   const send = await one<any>(
     `SELECT s.*, w.case_no, a.pdf_file, a.pdf_sha256 FROM warning_sends s JOIN warnings w ON w.id = s.warning_id JOIN warning_approvals a ON a.id = s.approval_id WHERE s.id = $1`,
@@ -197,7 +211,7 @@ export async function deliverWarningSend(sendId: string) {
       headers: { 'X-BlaulichtCMS-Vorgang': send.case_no, 'X-BlaulichtCMS-PDF-SHA256': send.pdf_sha256 },
       attachments: [{ filename: `${send.case_no}.pdf`, content: pdf, contentType: 'application/pdf' }],
     });
-    await pool.query(`UPDATE warning_sends SET status = 'accepted', message_id = $2, smtp_response = $3, sent_at = now(), error = NULL WHERE id = $1`, [sendId, info.messageId, String(info.response ?? '').slice(0, 300)]);
+    await recordSent(() => pool.query(`UPDATE warning_sends SET status = 'accepted', message_id = $2, smtp_response = $3, sent_at = now(), error = NULL WHERE id = $1`, [sendId, info.messageId, String(info.response ?? '').slice(0, 300)]));
   } catch (e: any) {
     const outcome = classifySmtpError(e);
     await pool.query(`UPDATE warning_sends SET status = $2, needs_review = $3, error = $4, smtp_response = $5 WHERE id = $1`, [sendId, outcome, outcome === 'unknown', String(e?.message ?? e).slice(0, 500), e?.response ? String(e.response).slice(0, 300) : null]);

@@ -441,8 +441,12 @@ export async function incidentRoutes(app: FastifyInstance) {
 
   app.post('/incidents/:id/submit', { preHandler: requireAuth('incident.edit') }, async (req) => {
     const { id } = idParam.parse(req.params);
-    const e = await one<any>(`UPDATE incident_entries SET submitted_at = now(), submitted_by = $2, rejected_note = NULL WHERE id = $1 RETURNING *`, [id, uid(req)]);
-    if (!e) throw notFound('Eintrag nicht gefunden.');
+    // Eine freigegebene Fassung nicht erneut einreichen (#296): Freigabe und offene Entscheidung zur selben Fassung schließen sich aus
+    const e = await one<any>(`UPDATE incident_entries SET submitted_at = now(), submitted_by = $2, rejected_note = NULL WHERE id = $1 AND approved_hash IS DISTINCT FROM content_hash RETURNING *`, [id, uid(req)]);
+    if (!e) {
+      if (await one('SELECT 1 FROM incident_entries WHERE id = $1', [id])) throw conflict('Diese Fassung ist bereits freigegeben.');
+      throw notFound('Eintrag nicht gefunden.');
+    }
     await audit(req.auth!.actor, 'incident.submitted', { type: 'incident', id, label: e.title }, { fassung: e.revision });
     // Link hebt den Eintrag in der Liste hervor (#258); mehrere offene Einträge ergeben eine gebündelte Meldung mit
     // Link auf die Liste „Zur Freigabe“ (#253)
@@ -452,7 +456,7 @@ export async function incidentRoutes(app: FastifyInstance) {
 
   app.post('/incidents/bulk/submit', { preHandler: requireAuth('incident.edit') }, async (req) => {
     const { ids } = z.object({ ids: z.array(z.uuid()).min(1).max(5000) }).parse(req.body);
-    const rows = await many<any>(`UPDATE incident_entries SET submitted_at = now(), submitted_by = $2, rejected_note = NULL WHERE id = ANY($1::uuid[]) AND submitted_at IS NULL RETURNING id`, [ids, uid(req)]);
+    const rows = await many<any>(`UPDATE incident_entries SET submitted_at = now(), submitted_by = $2, rejected_note = NULL WHERE id = ANY($1::uuid[]) AND submitted_at IS NULL AND approved_hash IS DISTINCT FROM content_hash RETURNING id`, [ids, uid(req)]);
     if (rows.length) {
       await audit(req.auth!.actor, 'incident.submitted', { type: 'incident', label: `${rows.length} Einträge` }, { anzahl: rows.length });
       await refreshApprovalNotice('incident', { added: rows.map((r) => r.id) });
@@ -471,7 +475,7 @@ export async function incidentRoutes(app: FastifyInstance) {
   app.post('/incidents/:id/reject', { preHandler: requireAuth('approval.incident') }, async (req) => {
     const { id } = idParam.parse(req.params);
     const { note } = z.object({ note: z.string().trim().min(2, 'Bitte kurz begründen.').max(500) }).parse(req.body);
-    const e = await one<any>(`UPDATE incident_entries SET submitted_at = NULL, rejected_note = $2 WHERE id = $1 AND submitted_at IS NOT NULL RETURNING *`, [id, note]);
+    const e = await one<any>(`UPDATE incident_entries SET submitted_at = NULL, rejected_note = $2 WHERE id = $1 AND submitted_at IS NOT NULL AND approved_hash IS DISTINCT FROM content_hash RETURNING *`, [id, note]);
     if (!e) throw conflict('Der Eintrag liegt nicht (mehr) zur Freigabe vor.');
     await audit(req.auth!.actor, 'incident.rejected', { type: 'incident', id, label: e.title }, { fassung: e.revision });
     const to = e.submitted_by ?? e.updated_by ?? e.created_by;

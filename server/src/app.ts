@@ -218,6 +218,8 @@ export async function buildApp(): Promise<FastifyInstance> {
         message: err.code === '23505' ? 'Dieser Eintrag ist bereits vorhanden. Bitte die Ansicht neu laden.' : 'Ein zugehöriger Eintrag wurde inzwischen gelöscht. Bitte die Ansicht neu laden.',
       });
     }
+    // Zeichen, die PostgreSQL nicht speichern kann (NUL in text bzw. jsonb) – Eingabefehler, kein interner Fehler (#303)
+    if (err.code === '22021' || err.code === '22P05') return reply.status(400).send({ error: 'invalid_request', message: 'Die Eingabe enthält ungültige Zeichen.' });
     if (err.statusCode === 429) {
       // Wartezeit auch im Inhalt, damit die Oberfläche sie ohne Header-Zugriff anzeigen kann (#194)
       const retryAfter = Number(reply.getHeader('retry-after')) || null;
