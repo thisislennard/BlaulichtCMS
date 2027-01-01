@@ -8,7 +8,7 @@ import type { Actor } from '../lib/audit.js';
 import { AppError, badRequest, notFound } from '../lib/errors.js';
 import { getSettings } from '../lib/settings.js';
 import { ensureMediaDirs, freeBytes, mediaPaths } from '../media/storage.js';
-import { finalizeUpload, mediaPayload, publicRateLimit, publicUploadContext, publicUploaderFrom, UPLOAD_REF_RE, uploadAllowance, withPublicEvents, type UploadContext } from './media.js';
+import { COLLECTION_IN_TRASH, finalizeUpload, mediaPayload, publicRateLimit, publicUploadContext, publicUploaderFrom, UPLOAD_REF_RE, uploadAllowance, withPublicEvents, type UploadContext } from './media.js';
 import { assertLinkRoom } from '../media/public-link.js';
 import { assertFolder } from './media-organize.js';
 
@@ -228,6 +228,7 @@ export async function uploadRoutes(app: FastifyInstance) {
   const internalCtx = async (collectionId: string, req: FastifyRequest): Promise<UploadContext> => {
     const c = await one<any>('SELECT * FROM collections WHERE id = $1', [collectionId]);
     if (!c) throw notFound('Sammlung nicht gefunden.');
+    if (c.deleted_at) throw badRequest(COLLECTION_IN_TRASH);
     if (c.archived_at) throw badRequest('Die Sammlung ist archiviert.');
     const s = await getSettings();
     return { collection: c, linkId: null, userId: req.auth!.user?.id ?? null, maxFileBytes: s['media.max_file_mb'] * 1024 * 1024, actor: req.auth!.actor };

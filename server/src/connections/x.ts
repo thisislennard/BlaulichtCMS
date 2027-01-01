@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 import { httpRequest, classifyStatus, type HttpResponse } from '../lib/http.js';
 import { StepError } from '../lib/errors.js';
+import { fitText, utf16Length } from '../lib/text.js';
 import { publicFileFor } from '../routes/media.js';
 import type { Connection, TestStep } from './common.js';
-import { scrub } from './common.js';
+import { missingFile, scrub } from './common.js';
 import { markerFor, socialText, X_MAX } from './channels.js';
 
 /**
@@ -155,27 +156,25 @@ export async function testX(c: Connection, sec: Record<string, string>) {
 
 const unescapeX = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
-async function uploadImage(sec: Record<string, string>, m: any): Promise<string | null> {
+async function uploadImage(sec: Record<string, string>, m: any): Promise<string> {
   const f = publicFileFor(m);
-  if (!f || !fs.existsSync(f.path)) return null;
+  if (!f || !fs.existsSync(f.path)) throw missingFile(m);
   let buf = await fs.promises.readFile(f.path);
   // X nimmt Bilder bis 5 MB – größere verkleinern (öffentliche Fassung ist ohnehin JPEG ohne Metadaten)
   if (buf.length > 5 * 1024 * 1024) buf = await sharp(buf).resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
   const { json } = await call('POST', '/2/media/upload', sec, { media: buf.toString('base64'), media_category: 'tweet_image' });
-  const id = json.data?.id ?? null;
+  const id = json.data?.id;
+  if (!id) throw new StepError('invalid_payload', 'X hat das Bild nicht angenommen. Es wurde nichts veröffentlicht.');
   // Alternativtext (#217): POST /2/media/metadata, höchstens 1.000 Zeichen. Scheitert das, geht das Bild ohne ihn hinaus.
-  const alt = String(m.alt ?? '').trim().slice(0, 1000);
-  if (id && alt) await call('POST', '/2/media/metadata', sec, { id: String(id), metadata: { alt_text: { text: alt } } }).catch(() => null);
-  return id;
+  const alt = fitText(String(m.alt ?? ''), 1000, utf16Length);
+  if (alt) await call('POST', '/2/media/metadata', sec, { id: String(id), metadata: { alt_text: { text: alt } } }).catch(() => null);
+  return String(id);
 }
 
 export async function publishX(c: Connection, sec: Record<string, string>, { sp, rev, media }: { sp: any; rev: any; media: any[] }) {
   const text = socialText(rev, 'x', sp.link);
   const ids: string[] = [];
-  for (const m of media.filter((x) => x.kind === 'image').slice(0, 4)) {
-    const id = await uploadImage(sec, m);
-    if (id) ids.push(id);
-  }
+  for (const m of media.filter((x) => x.kind === 'image').slice(0, 4)) ids.push(await uploadImage(sec, m));
   const { json } = await call('POST', '/2/tweets', sec, { text, ...(ids.length ? { media: { media_ids: ids } } : {}) });
   const id = String(json.data?.id ?? '');
   if (!id) throw new StepError('timeout_unknown', 'X hat keine Beitrags-ID geliefert – bitte auf X prüfen.', { sideEffectUnknown: true });

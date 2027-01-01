@@ -9,7 +9,7 @@ import { notify } from '../lib/notify.js';
 import { decidedBy, refreshApprovalNotice } from '../approvals/notices.js';
 import { getSettings } from '../lib/settings.js';
 import { enqueue } from '../jobs/queue.js';
-import { classifySmtpError } from '../warnings/mail.js';
+import { classifySmtpError, recordSent } from '../warnings/mail.js';
 import { pressEvent } from '../press/common.js';
 import { pressMessageId, pressSender, sendPressMail } from '../press/send.js';
 
@@ -28,7 +28,7 @@ const emailList = z.array(z.email().max(254)).max(10);
 
 /** Versand im Worker (Auftrag press.reply). Genau ein Versuch – ein Wiederholungsversand könnte doppelt zustellen. */
 export async function deliverPressReply(id: string): Promise<void> {
-  const m = await one<any>(`SELECT m.*, r.case_no, r.status AS request_status, r.assignee_id FROM press_messages m JOIN press_requests r ON r.id = m.request_id WHERE m.id = $1 AND m.direction = 'out'`, [id]);
+  const m = await one<any>(`SELECT m.*, r.case_no FROM press_messages m JOIN press_requests r ON r.id = m.request_id WHERE m.id = $1 AND m.direction = 'out'`, [id]);
   if (!m) return;
   if (m.status === 'sending') {
     await pool.query(`UPDATE press_messages SET status = 'unknown', error = 'Versand wurde unterbrochen – Ergebnis unbekannt.' WHERE id = $1`, [id]);
@@ -39,16 +39,17 @@ export async function deliverPressReply(id: string): Promise<void> {
   await pool.query(`UPDATE press_messages SET status = 'sending' WHERE id = $1`, [id]);
   try {
     const res = await sendPressMail({ to: m.to_addresses, cc: m.cc_addresses, subject: m.subject, text: m.text_body, messageId: m.message_id, inReplyTo: m.in_reply_to, references: m.refs, headers: { 'X-BlaulichtCMS-Vorgang': m.case_no } });
-    await tx(async (db) => {
+    await recordSent(() => tx(async (db) => {
       await db.query(`UPDATE press_messages SET status = 'sent', sent_at = now(), error = NULL, from_address = $2 WHERE id = $1`, [id, (await pressSender()).address]);
       await pressEvent(db, m.request_id, null, 'mail_out', `Antwort gesendet an ${m.to_addresses.join(', ')}: ${m.subject}`.slice(0, 500));
       // Status automatisch „beantwortet“ (nicht, wenn die Anfrage schon erledigt ist)
-      if (m.request_status === 'new' || m.request_status === 'in_progress') {
+      const status = (await one<{ status: string }>(`SELECT status FROM press_requests WHERE id = $1 FOR UPDATE`, [m.request_id], db))?.status;
+      if (status === 'new' || status === 'in_progress') {
         await db.query(`UPDATE press_requests SET status = 'answered', answered_at = now() WHERE id = $1`, [m.request_id]);
-        await pressEvent(db, m.request_id, null, 'status', `Status: ${m.request_status === 'new' ? 'neu' : 'in Bearbeitung'} → beantwortet (Antwort gesendet)`, { status: 'answered' });
+        await pressEvent(db, m.request_id, null, 'status', `Status: ${status === 'new' ? 'neu' : 'in Bearbeitung'} → beantwortet (Antwort gesendet)`, { status: 'answered' });
       }
       await audit(SYSTEM_ACTOR, 'press.reply_sent', { type: 'press_request', id: m.request_id, label: m.case_no }, { empfaenger: m.to_addresses.length + m.cc_addresses.length, antwort: res.response.slice(0, 120) }, 'ok', db);
-    });
+    }));
   } catch (e: any) {
     const outcome = classifySmtpError(e);
     await pool.query(`UPDATE press_messages SET status = $2, error = $3 WHERE id = $1`, [id, outcome, String(e?.message ?? e).slice(0, 500)]);

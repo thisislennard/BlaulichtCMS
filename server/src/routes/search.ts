@@ -96,7 +96,7 @@ const SOURCES: Source[] = [
     type: 'incident',
     group: 'Einsatzliste',
     perm: 'incident.view',
-    from: `SELECT id, coalesce(nullif(title, ''), nullif(keyword_label, ''), keyword, 'Einsatz') AS title, concat_ws(' · ', nullif(keyword, ''), nullif(location, ''), to_char(alarm_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.YYYY')) AS subtitle, alarm_at AS at FROM incident_entries`,
+    from: `SELECT id, coalesce(nullif(title, ''), nullif(keyword_label, ''), keyword, 'Einsatz') AS title, concat_ws(' · ', nullif(keyword, ''), nullif(location, '')) AS subtitle, alarm_at AS at FROM incident_entries`,
     fields: ['title', 'keyword', 'keyword_label', 'location', `number::text`],
     href: (r) => `/einsatzliste?suche=${enc(r.title)}`,
     all: (q) => `/einsatzliste?suche=${enc(q)}`,
@@ -148,7 +148,7 @@ async function searchSource(src: Source, terms: string[], tz: string): Promise<{
     params,
   );
   return {
-    hits: rows.slice(0, PER_GROUP).map((r) => ({ type: src.type, group: src.group, id: String(r.id), title: r.title || '–', subtitle: src.type === 'event' && r.at ? [fmtDate(r.at, tz), r.subtitle].filter(Boolean).join(' · ') : (r.subtitle ?? ''), href: src.href(r, tz) })),
+    hits: rows.slice(0, PER_GROUP).map((r) => ({ type: src.type, group: src.group, id: String(r.id), title: r.title || '–', subtitle: src.type === 'event' && r.at ? [fmtDate(r.at, tz), r.subtitle].filter(Boolean).join(' · ') : src.type === 'incident' && r.at ? [r.subtitle, fmtDate(r.at, tz)].filter(Boolean).join(' · ') : (r.subtitle ?? ''), href: src.href(r, tz) })),
     more: rows.length > PER_GROUP,
   };
 }
