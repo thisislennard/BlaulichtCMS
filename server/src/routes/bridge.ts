@@ -674,7 +674,10 @@ export async function bridgeRoutes(app: FastifyInstance) {
     const allowed =
       (await one(
         `SELECT 1 FROM publications pb JOIN post_revisions rv ON rv.id = pb.revision_id
-          WHERE pb.site_id = $1 AND pb.status IN ('sent','unknown','queued','published') AND rv.media_ids @> ARRAY[$2::uuid] LIMIT 1`,
+          WHERE pb.site_id = $1 AND pb.action = 'publish' AND pb.status IN ('sent','unknown','queued','published') AND rv.media_ids @> ARRAY[$2::uuid]
+            -- inzwischen auf dieser Website zurückgezogen: nichts mehr ausliefern (#302)
+            AND NOT EXISTS (SELECT 1 FROM publications u WHERE u.post_id = pb.post_id AND u.site_id = pb.site_id AND u.action = 'unpublish' AND u.status = 'published' AND u.created_at > pb.created_at)
+          LIMIT 1`,
         [site.id, id],
       )) ??
       // Bilder eines Eintrags der Einsatzliste, der an diese Website übergeben wird oder dort steht (#213) – nur aus dem

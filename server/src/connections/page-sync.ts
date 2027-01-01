@@ -80,7 +80,7 @@ export async function storePagePosts(c: Connection, posts: PagePost[], since: Da
     const message = cleanMessage(p.message);
     // Aus BlaulichtCMS veröffentlicht? (gleiche ID oder gleicher Text wie die Veröffentlichung)
     const pub = await one<{ id: string }>(
-      `SELECT id FROM social_publications WHERE connection_id = $1 AND status = 'published' AND (remote_id = $2 OR (marker = $3 AND $4)) ORDER BY published_at DESC NULLS LAST LIMIT 1`,
+      `SELECT id FROM social_publications WHERE connection_id = $1 AND status = 'published' AND (remote_id = $2 OR (marker = $3 AND $4)) ORDER BY (remote_id = $2) DESC NULLS LAST, published_at DESC NULLS LAST LIMIT 1`,
       [c.id, p.remoteId, markerFor(message, c.kind), message.length > 0],
     );
     const row = await one<any>(
@@ -201,6 +201,9 @@ export async function syncConnection(c: Connection, now = new Date()): Promise<{
 
 /** Alte, auf der Seite entfernte Beiträge samt Bild löschen; verwaiste Bilddateien aufräumen. */
 export async function cleanupPagePosts(): Promise<void> {
+  // Gelöschte Verbindungen mit Bezügen bleiben als ausgeblendete Zeile bestehen, ihre Seiteninhalte nicht (#298). Deckt
+  // auch früher gelöschte Verbindungen und einen Abgleich ab, der beim Löschen gerade lief.
+  for (const t of ['social_page_posts', 'social_page_stats', 'social_page_sync']) await pool.query(`DELETE FROM ${t} WHERE connection_id IN (SELECT id FROM connections WHERE deleted_at IS NOT NULL)`);
   const gone = await many<{ image_file: string | null }>(
     `DELETE FROM social_page_posts WHERE removed_at < now() - make_interval(days => $1) RETURNING image_file`,
     [REMOVED_KEEP_DAYS],

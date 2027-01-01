@@ -67,14 +67,18 @@ const MAX_COLLECTIONS_PER_RUN = 100;
 const days = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
 
 /**
- * Dateien der Sammlungen, die in der aktuellen Fassung eines nicht archivierten Beitrags verwendet werden
- * (als Datei oder Titelbild) – mit den Beitragstiteln.
+ * Dateien der Sammlungen, die in der aktuellen Fassung eines nicht archivierten Beitrags (als Datei oder Titelbild) oder
+ * in einem nicht zurückgezogenen Eintrag der Einsatzliste (#297) verwendet werden – mit den Titeln.
  */
 export async function usedMedia(collectionIds: string[], db: Queryable = pool): Promise<Map<string, string[]>> {
   const rows = await many<{ id: string; title: string }>(
     `SELECT DISTINCT m.id, p.title FROM media m
        JOIN post_revisions r ON (r.media_ids @> ARRAY[m.id] OR r.cover_id = m.id)
        JOIN posts p ON p.id = r.post_id AND r.number = p.current_revision AND p.archived_at IS NULL
+      WHERE m.collection_id = ANY($1::uuid[])
+     UNION
+     SELECT DISTINCT m.id, 'Einsatzliste: ' || e.title FROM media m
+       JOIN incident_entries e ON e.media_ids @> ARRAY[m.id] AND e.withdrawn_at IS NULL
       WHERE m.collection_id = ANY($1::uuid[])`,
     [collectionIds],
     db,
@@ -82,6 +86,16 @@ export async function usedMedia(collectionIds: string[], db: Queryable = pool): 
   const out = new Map<string, string[]>();
   for (const r of rows) out.set(r.id, [...(out.get(r.id) ?? []), r.title]);
   return out;
+}
+
+/** Meldung, wenn verwendete Dateien das Löschen einer Sammlung blockieren. */
+export function usedConflict(used: Map<string, string[]>) {
+  const titles = [...new Set([...used.values()].flat())];
+  return conflict(
+    `${plural(used.size, 'Datei wird', 'Dateien werden')} noch verwendet: ${titles.map((t) => `„${t}“`).join(', ')}. ` +
+      'Bitte die Dateien dort entfernen oder den Beitrag archivieren (bei veröffentlichten Beiträgen vorher zurückziehen) und dann erneut löschen.',
+    { beitraege: titles },
+  );
 }
 
 /** Abgeschlossene Sammlungen, deren letzte Aktivität länger als `d` Tage zurückliegt. */
@@ -101,7 +115,8 @@ async function dueCollections(d: number, db: Queryable = pool) {
         AND (NOT EXISTS (SELECT 1 FROM media m WHERE m.collection_id = a.id)
              OR EXISTS (SELECT 1 FROM media m WHERE m.collection_id = a.id AND NOT EXISTS (
                   SELECT 1 FROM post_revisions r JOIN posts p ON p.id = r.post_id AND r.number = p.current_revision AND p.archived_at IS NULL
-                   WHERE r.media_ids @> ARRAY[m.id] OR r.cover_id = m.id)))
+                   WHERE r.media_ids @> ARRAY[m.id] OR r.cover_id = m.id)
+                AND NOT EXISTS (SELECT 1 FROM incident_entries e WHERE e.media_ids @> ARRAY[m.id] AND e.withdrawn_at IS NULL)))
       ORDER BY a.last_activity LIMIT $2`,
     [d, MAX_COLLECTIONS_PER_RUN],
     db,
@@ -128,14 +143,7 @@ export async function purgeCollection(id: string, actor: Actor, mode: 'manual' |
     const c = await one<{ id: string; title: string }>(`SELECT id, title FROM collections WHERE id = $1 FOR UPDATE`, [id], db);
     if (!c) throw notFound('Sammlung nicht gefunden.');
     const used = await usedMedia([id], db);
-    if (mode === 'manual' && used.size) {
-      const titles = [...new Set([...used.values()].flat())];
-      throw conflict(
-        `${plural(used.size, 'Datei', 'Dateien')} werden in ${titles.length === 1 ? 'dem Beitrag' : 'den Beiträgen'} ${titles.map((t) => `„${t}“`).join(', ')} verwendet. ` +
-          'Bitte die Dateien dort aus der Fassung nehmen oder den Beitrag archivieren (bei veröffentlichten Beiträgen vorher zurückziehen) und dann erneut löschen.',
-        { beitraege: titles },
-      );
-    }
+    if (mode === 'manual' && used.size) throw usedConflict(used);
     const keep = [...used.keys()];
     const media = await many<{ id: string }>(`SELECT id FROM media WHERE collection_id = $1 AND NOT (id = ANY($2::uuid[]))`, [id, keep], db);
     const exports = await many<{ id: string }>(`SELECT id FROM exports WHERE collection_id = $1`, [id], db);

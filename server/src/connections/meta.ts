@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { many, one, pool } from '../db/pool.js';
 import { httpRequest, classifyStatus, type HttpResponse } from '../lib/http.js';
 import { StepError } from '../lib/errors.js';
+import { fitText, utf16Length } from '../lib/text.js';
 import { sha256Hex, randomToken } from '../lib/crypto.js';
 import { publicBase } from '../lib/urls.js';
 import { publicFileFor } from '../routes/media.js';
@@ -618,7 +619,7 @@ export async function mediaForRevision(rev: any) {
 }
 
 /** Alternativtext für Meta, Threads und X (je höchstens 1.000 Zeichen); leer = nicht senden. */
-export const altParam = (m: any) => (m?.kind === 'image' && String(m.alt ?? '').trim() ? String(m.alt).trim().slice(0, 1000) : undefined);
+export const altParam = (m: any) => (m?.kind === 'image' && String(m.alt ?? '').trim() ? fitText(String(m.alt), 1000, utf16Length) : undefined);
 
 export async function connectionForPublish(id: string) {
   return one<any>(`SELECT * FROM connections WHERE id = $1`, [id]);

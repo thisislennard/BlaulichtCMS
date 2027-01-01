@@ -917,7 +917,7 @@ export async function postRoutes(app: FastifyInstance) {
     // Mehrfaches Klicken legt keine zweite Sammlung an: vorhandene, nicht archivierte Sammlung mit gültigem Link verwenden
     const existing = await one<any>(
       `SELECT c.id AS cid, l.id, l.token_enc, l.expires_at FROM collections c JOIN upload_links l ON l.collection_id = c.id
-        WHERE c.post_id = $1 AND c.archived_at IS NULL AND l.revoked_at IS NULL AND l.paused_at IS NULL AND l.expires_at > now() AND l.upload_count < l.max_files
+        WHERE c.post_id = $1 AND c.archived_at IS NULL AND c.deleted_at IS NULL AND l.revoked_at IS NULL AND l.paused_at IS NULL AND l.expires_at > now() AND l.upload_count < l.max_files
           AND l.token_enc IS NOT NULL
         ORDER BY l.created_at DESC LIMIT 1`,
       [id],
